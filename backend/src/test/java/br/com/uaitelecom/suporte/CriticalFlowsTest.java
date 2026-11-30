@@ -104,6 +104,24 @@ class CriticalFlowsTest {
             new RemoteEngine.Share("test-share", "https://remote.invalid/sharing?c=test-only"));
   }
 
+  @Test
+  void consentProbeRequiresDeviceAndRecordsOnlyOneDecision() throws Exception {
+    String panel = "/api/lab/consent/" + device;
+    mvc.perform(req("POST",panel,aliceAccount,null)).andExpect(status().isForbidden());
+    mvc.perform(req("POST",panel,adminAccount,null)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PENDING"));
+    mvc.perform(req("POST",panel,adminAccount,null)).andExpect(status().isConflict());
+    var actorHeader="Bearer test-agent-identity";
+    var pending=mvc.perform(get("/api/desktop/lab-consent").header("Authorization",actorHeader).header("X-Uai-Device",device))
+      .andExpect(status().isOk()).andReturn();
+    String id=json.readTree(pending.getResponse().getContentAsString()).get(0).get("id").asText();
+    String answer="/api/desktop/lab-consent/"+id+"/ACCEPTED";
+    mvc.perform(req("POST",answer,adminAccount,null)).andExpect(status().isUnauthorized());
+    mvc.perform(post(answer).header("Authorization",actorHeader).header("X-Uai-Device",device)).andExpect(status().isOk());
+    mvc.perform(post(answer).header("Authorization",actorHeader).header("X-Uai-Device",device)).andExpect(status().isConflict());
+    mvc.perform(req("GET",panel,adminAccount,null)).andExpect(jsonPath("$.state").value("ACCEPTED"));
+    assertFalse(db.exists("SELECT 1 FROM remote_session WHERE device_id=?",device));
+  }
+
   UUID user(String login, String role) {
     var id = UUID.randomUUID();
     db.exec("INSERT INTO app_user(id,name,login,password_hash,role,active) VALUES (?,?,?,?,?,TRUE)", id, login, login, passwordHash, role);
@@ -118,7 +136,7 @@ class CriticalFlowsTest {
         id,
         csrf,
         OffsetDateTime.now().plusHours(1));
-    return new Account(id, new Cookie("UAI_SESSION", token), csrf, Security.hash(token), role);
+    return new Account(id, new Cookie("UAI_RUSTDESK_LAB_SESSION", token), csrf, Security.hash(token), role);
   }
 
   MockHttpServletRequestBuilder req(String method, String path, Account a, Object body)
@@ -339,7 +357,7 @@ class CriticalFlowsTest {
                         json.writeValueAsBytes(Map.of("login", "alice", "password", PASSWORD))))
             .andExpect(status().isOk())
             .andReturn();
-    var cookie = login.getResponse().getCookie("UAI_SESSION");
+    var cookie = login.getResponse().getCookie("UAI_RUSTDESK_LAB_SESSION");
     assertNotNull(cookie);
     assertTrue(cookie.isHttpOnly());
     var csrf = json.readTree(login.getResponse().getContentAsString()).path("csrf").asText();
@@ -840,7 +858,7 @@ class CriticalFlowsTest {
         .andExpect(status().isUnauthorized());
     var session=mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsBytes(Map.of("login",login,"password",temporary))))
         .andExpect(status().isOk()).andExpect(jsonPath("$.mustChangePassword").value(true)).andReturn().getResponse();
-    var cookie=session.getCookie("UAI_SESSION");
+    var cookie=session.getCookie("UAI_RUSTDESK_LAB_SESSION");
     mvc.perform(get("/api/inventory").cookie(cookie)).andExpect(status().isForbidden());
     mvc.perform(post("/api/auth/first-password").cookie(cookie).header("X-CSRF-Token",json.readTree(session.getContentAsString()).get("csrf").asText())
         .contentType("application/json").content(json.writeValueAsBytes(Map.of("newPassword",Security.token()))))
@@ -856,7 +874,7 @@ class CriticalFlowsTest {
     var initialLogin=json.writeValueAsBytes(Map.of("login","nova.conta","password",PASSWORD));
     var response=mvc.perform(post("/api/auth/login").contentType("application/json").content(initialLogin))
         .andExpect(status().isOk()).andExpect(jsonPath("$.mustChangePassword").value(true)).andReturn().getResponse();
-    var cookie=response.getCookie("UAI_SESSION");
+    var cookie=response.getCookie("UAI_RUSTDESK_LAB_SESSION");
     String csrf=json.readTree(response.getContentAsString()).get("csrf").asText();
     mvc.perform(get("/api/users").cookie(cookie)).andExpect(status().isForbidden());
     mvc.perform(get("/api/auth/me").cookie(cookie)).andExpect(jsonPath("$.mustChangePassword").value(true));
@@ -868,7 +886,7 @@ class CriticalFlowsTest {
         .content(json.writeValueAsBytes(Map.of("newPassword",PASSWORD)))).andExpect(status().isBadRequest());
     var changed=mvc.perform(post(route).cookie(cookie).header("X-CSRF-Token",csrf).contentType("application/json").content(body))
         .andExpect(status().isOk()).andExpect(jsonPath("$.mustChangePassword").value(false)).andReturn().getResponse();
-    mvc.perform(get("/api/users").cookie(changed.getCookie("UAI_SESSION"))).andExpect(status().isOk());
+    mvc.perform(get("/api/users").cookie(changed.getCookie("UAI_RUSTDESK_LAB_SESSION"))).andExpect(status().isOk());
     mvc.perform(get("/api/auth/me").cookie(cookie)).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/auth/login").contentType("application/json").content(initialLogin)).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsBytes(Map.of("login","nova.conta","password",fresh))))

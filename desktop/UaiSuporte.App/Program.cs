@@ -50,6 +50,9 @@ sealed class SupportWindow : Form
         } catch { /* Diagnostics never alter TLS or prevent the application from closing. */ }
     }
     public SupportWindow(bool background) {
+        ShowInTaskbar = !background;
+        if(background) WindowState = FormWindowState.Minimized;
+        Resize += (_,_) => { if(WindowState==FormWindowState.Minimized&&receiver.Registered) Background(); };
         Log("APP_START_RECEIVE_ONLY");
         Text="Uai Suporte • Uai Telecom"; Size=new(1250,850); MinimumSize=new(950,650);
         using var icon=Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico");

@@ -8,7 +8,7 @@ namespace UaiSuporte.Agent;
 public static class Provisioning {
  public const string MeshHash="4cb9aab0e6f9d90249f29bf15e46e66c702a282bc9f991bbb9b6ef0b78478019";
  public static string Storage=>DeviceStore.Root;
- static HttpClient Client()=>new(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new("https://suporte.internal/"),Timeout=TimeSpan.FromSeconds(10)};
+ static HttpClient Client()=>new(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new("https://suporte.internal:19443/"),Timeout=TimeSpan.FromSeconds(10)};
  static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
  public static void RequireCommittedInstallation(){
   var state=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"UaiTelecom","UaiSuporte","install-state.json");
@@ -42,7 +42,7 @@ public static class Provisioning {
    using var enroll=await http.PostAsJsonAsync("api/agent/enroll",new{code,credential=token,os=Environment.OSVersion.VersionString});enroll.EnsureSuccessStatusCode();
    var identity=await enroll.Content.ReadFromJsonAsync<Enrollment>(Json)??throw new InvalidDataException("Resposta de cadastro inválida.");
    if(identity.Token!=token||!Guid.TryParse(identity.DeviceId,out _))throw new InvalidDataException("Identidade inesperada.");
-   ReceiverWindow.Save("identity.bin",new Identity("https://suporte.internal",token,identity.DeviceId));
+   ReceiverWindow.Save("identity.bin",new Identity("https://suporte.internal:19443",token,identity.DeviceId));
    using var begin=await http.PostAsJsonAsync("api/agent/binding",new{});begin.EnsureSuccessStatusCode();
    using var proof=JsonDocument.Parse(await begin.Content.ReadAsStringAsync());
    var msh=proof.RootElement.GetProperty("msh").GetString()??"";
@@ -64,7 +64,7 @@ public static class Provisioning {
    if(!bound)throw new InvalidOperationException("Motor não confirmou o vínculo no prazo. Nenhum acesso foi habilitado.");
    if(!mesh.Stop())throw new InvalidOperationException("Encerramento do processo de cadastro não confirmado.");
    File.Delete(exe+".uai-binding.json");
-   ReceiverWindow.Save("setup.bin",new Setup("https://suporte.internal",exe,MeshHash,null));
+   ReceiverWindow.Save("setup.bin",new Setup("https://suporte.internal:19443",exe,MeshHash,null));
    File.Delete(Path.Combine(Storage,"pending-enrollment.bin"));
    report("Cadastro e identidade Mesh confirmados. Abra o aplicativo pelo menu Iniciar para disponibilizar este computador.");
   } finally {mesh.Stop();}
@@ -89,14 +89,14 @@ public static class Provisioning {
   audit?.Invoke("LOCAL_PREP_COPY_MOTOR");
   string exe=Path.Combine(folder,"MeshAgent.exe");File.Copy(source,exe,false);
   audit?.Invoke("LOCAL_PREP_PROTECT_CONFIGURATION");
-  DeviceStore.Save("setup.bin",new Setup("https://suporte.internal",exe,MeshHash,null));
+  DeviceStore.Save("setup.bin",new Setup("https://suporte.internal:19443",exe,MeshHash,null));
   audit?.Invoke("LOCAL_PREP_COMPLETE");
  }
  public static async Task CompleteBinding(Func<string,string,Task<string>> register, CancellationToken cancellation) {
   cancellation.ThrowIfCancellationRequested();
   RequireCommittedInstallation();
   var settings=ReceiverWindow.Read<Setup>("setup.bin")??throw new InvalidOperationException("Instalação não preparada.");
-  if(settings.Server!="https://suporte.internal"||settings.MeshSha256!=MeshHash)throw new InvalidDataException();
+  if(settings.Server!="https://suporte.internal:19443"||settings.MeshSha256!=MeshHash)throw new InvalidDataException();
   if(HasIdentity) {
    using var check=Client();var existing=ReceiverWindow.Read<Identity>("identity.bin")??throw new InvalidDataException();
    check.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",existing.Token);
@@ -140,7 +140,7 @@ public static class Provisioning {
  public static (string Id,string Credential)? DeviceIdentity() {
   if(!HasIdentity)return null;
   var i=ReceiverWindow.Read<Identity>("identity.bin")??throw new InvalidDataException();
-  if(i.Server!="https://suporte.internal")throw new InvalidDataException();
+  if(i.Server!="https://suporte.internal:19443")throw new InvalidDataException();
   return (i.DeviceId,i.Token);
  }
  public static async Task Activate(string token,CancellationToken cancellation) {
@@ -168,11 +168,11 @@ public static class Provisioning {
    using var result=JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation));
    string id=result.RootElement.GetProperty("deviceId").GetString()??"";
    if(!Guid.TryParse(id,out _)||(recover&&id!=existing?.DeviceId))throw new InvalidDataException();
-   ReceiverWindow.Save("identity.bin",new Identity("https://suporte.internal",pending.Credential,id,result.RootElement.GetProperty("code").GetString()));
+   ReceiverWindow.Save("identity.bin",new Identity("https://suporte.internal:19443",pending.Credential,id,result.RootElement.GetProperty("code").GetString()));
    ReceiverWindow.Save("account-registration.bin",pending);
    if(recover)File.Delete(Path.Combine(Storage,"activation-recovery.bin"));
   }
-  await CompleteBinding((_,_)=>throw new InvalidOperationException("Cadastro pendente."),cancellation);
+  // The consent LAB uses the device identity above and has no Mesh node to bind.
  }
  record AccountRegistration(string InstallationId,string Credential);
  public static async Task Revoke(){

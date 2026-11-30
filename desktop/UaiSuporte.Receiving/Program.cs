@@ -36,6 +36,34 @@ public sealed class ReceiverWindow:Form {
  }
  public async Task Initialize(){await Poll();timer.Start();}
  public void PreparationStatus(string message)=>status.Text=message;
+ long nextLabPoll;
+ Guid? lastLabPrompt;
+ async Task CheckLabConsent(){
+  if(!Registered||locked||!InteractiveDesktop.Available()||Environment.TickCount64<nextLabPoll)return;
+  nextLabPoll=Environment.TickCount64+5000;
+  var poll=await LocalChannel.Send(new("lab-pending"));
+  if(poll.Status!=200)return;
+  using var payload=JsonDocument.Parse(poll.Body);
+  foreach(var item in payload.RootElement.EnumerateArray()){
+   var id=item.GetProperty("id").GetGuid();
+   var expires=item.GetProperty("expires_at").GetDateTimeOffset();
+   if(lastLabPrompt==id||expires<=DateTimeOffset.UtcNow)continue;
+   lastLabPrompt=id;
+   using var dialog=new Form {Text="Uai Suporte • RustDesk LAB",StartPosition=FormStartPosition.CenterScreen,ClientSize=new(430,160),TopMost=true,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Padding=new(16)};
+   var accept=new Button {Text="Aceitar",Dock=DockStyle.Bottom,Height=36,DialogResult=DialogResult.OK};
+   var label=new Label {Dock=DockStyle.Fill,Text=$"{item.GetProperty("technician").GetString()} solicita um teste de consentimento. O aceite confirma sua resposta à TI. Nenhum acesso à tela ou ao teclado será iniciado."};
+   dialog.Controls.Add(label);dialog.Controls.Add(accept);
+   using var deadline=new System.Windows.Forms.Timer {Interval=500};
+   deadline.Tick+=(_,_)=>{if(locked||!InteractiveDesktop.Available()||DateTimeOffset.UtcNow>=expires)dialog.Close();};
+   deadline.Start();
+   var result=dialog.ShowDialog();
+   if(DateTimeOffset.UtcNow<expires){
+    var decision=result==DialogResult.OK&&!locked&&InteractiveDesktop.Available()?"ACCEPTED":"DECLINED";
+    var reply=await LocalChannel.Send(new("lab-answer",RequestId:id,Decision:decision));
+    if(reply.Status!=200)status.Text="Resposta do teste não confirmada pelo painel.";
+   }
+  }
+ }
  async Task Pulse(){
   var result=await LocalChannel.Send(new("status"));
   if(result.Status!=200)throw new IOException();
@@ -43,6 +71,7 @@ public sealed class ReceiverWindow:Form {
   ActivationError=d.GetProperty("error").GetString()??"";
   if(d.GetProperty("blocked").GetBoolean()&&!faultShown){faultShown=true;AttentionRequested?.Invoke();}else if(!d.GetProperty("blocked").GetBoolean())faultShown=false;
   Registered=d.GetProperty("registered").GetBoolean();DeviceCode=d.GetProperty("code").GetString();status.Text=Environment.TickCount64<stopNoticeUntil?stopNotice:d.GetProperty("state").GetString()??"Offline";
+  await CheckLabConsent();
   var active=d.GetProperty("active");SessionActive=active.ValueKind!=JsonValueKind.Null;
   var requests=d.GetProperty("requests").Deserialize<Request[]>(ServiceProtocol.Json)??[];
   if(!SessionActive&&indicator!=null&&!displayed.HasValue&&!stopping){indicator.Dispose();indicator=null;}

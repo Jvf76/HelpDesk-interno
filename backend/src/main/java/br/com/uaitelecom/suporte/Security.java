@@ -95,7 +95,7 @@ class Security {
             String token = "";
             if (r.getCookies() != null)
               for (var c : r.getCookies())
-                if (c.getName().equals("UAI_SESSION")) token = c.getValue();
+                if (c.getName().equals("UAI_RUSTDESK_LAB_SESSION")) token = c.getValue();
             var rows =
                 db.list(
                     "SELECT u.*,s.csrf,s.token_hash FROM user_session s JOIN app_user u ON"

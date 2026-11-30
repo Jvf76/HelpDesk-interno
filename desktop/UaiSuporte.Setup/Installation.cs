@@ -10,7 +10,7 @@ namespace UaiSuporte.Setup;
 
 internal sealed class InstallState
 {
-    public string Product { get; set; } = "UaiSuporte-LAB-0.5.0";
+    public string Product { get; set; } = "UaiSuporte-RustDesk-Consent-LAB";
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public bool CaOwned { get; set; }
     public string HostsBlock { get; set; } = "";
@@ -148,7 +148,7 @@ internal static class Installation
         CheckStopped(); SafePath(Root); SafePath(Menu); SafePath(Provisioning.Storage); SafePath(Path.GetDirectoryName(Hosts)!);
         InstallState? previous = null;
         if (File.Exists(StateFile)) previous = JsonSerializer.Deserialize<InstallState>(File.ReadAllText(StateFile));
-        bool reusable = (previous?.Product == "UaiSuporte-LAB-0.5.0" || previous?.Product == "UaiSuporte-LAB-0.4.0") && previous.Removed && !File.Exists(Installer) && !Directory.Exists(App);
+        bool reusable = (previous?.Product == "UaiSuporte-RustDesk-Consent-LAB" || previous?.Product == "UaiSuporte-LAB-0.4.0") && previous.Removed && !File.Exists(Installer) && !Directory.Exists(App);
         if ((Directory.Exists(Root) && !reusable) || Directory.Exists(Menu)) throw new InvalidOperationException("Já existe instalação ou pasta deste laboratório. Nada será sobrescrito. Use o desinstalador existente e reinicie antes de reinstalar, ou solicite revisão da TI.");
         using var cert = Certificate();
         if (DateTime.UtcNow < cert.NotBefore.ToUniversalTime() || DateTime.UtcNow > cert.NotAfter.ToUniversalTime()) throw new InvalidOperationException("CA fora da validade. Confira o relógio e a emissão do laboratório.");
@@ -168,7 +168,7 @@ internal static class Installation
             Log("APPLICATION_FILES_OK");
             File.WriteAllBytes(Path.Combine(Root, "lab-ca.cer"), cert.RawData);
             File.WriteAllBytes(Path.Combine(Root, "dependencies.json"), Resource("dependencies.json"));
-            File.WriteAllText(Path.Combine(Root, "server.json"), JsonSerializer.Serialize(new { api = "https://suporte.internal", mesh = "https://mesh.internal", ip = LabPolicy.Ip, caSha256 = LabPolicy.CaHash, receivingValidated = false }));
+            File.WriteAllText(Path.Combine(Root, "server.json"), JsonSerializer.Serialize(new { api = "https://suporte.internal:19443", mesh = "https://mesh.internal", ip = LabPolicy.Ip, caSha256 = LabPolicy.CaHash, receivingValidated = false }));
             using (var store = new X509Store(StoreName.Root, StoreLocation.LocalMachine))
             {
                 store.Open(OpenFlags.ReadWrite);
@@ -222,7 +222,7 @@ internal static class Installation
         string phase="CHECK_EXISTING";
         void Stage(string name){phase=name;SetupAudit.Write("UPDATE_STAGE_"+name);}
         Stage("CHECK_EXISTING");
-        if(state.Product!="UaiSuporte-LAB-0.5.0")throw new IOException("Instalação de outro produto.");
+        if(state.Product!="UaiSuporte-RustDesk-Consent-LAB")throw new IOException("Instalação de outro produto.");
         if(!state.CorporateService&&InteractiveOwner.Require()!=state.OwnerSid)throw new IOException("Migração exige a conta Windows que ativou o dispositivo.");
         SafePath(Root);SafePath(Provisioning.Storage);
         string old=App+".previous",staged=App+".next",oldInstaller=Installer+".previous";
@@ -279,10 +279,9 @@ internal static class Installation
     public static async Task<string> CheckNetwork()
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
-        using var api = await http.GetAsync("https://suporte.internal/api/auth/me");
-        using var mesh = await http.GetAsync("https://mesh.internal/");
-        return api.StatusCode == System.Net.HttpStatusCode.Unauthorized && mesh.IsSuccessStatusCode
-            ? "HTTPS e certificados dos dois servidores confirmados. Abra Uai Suporte pelo menu Iniciar."
+        using var api = await http.GetAsync("https://suporte.internal:19443/api/auth/me");
+        return api.StatusCode == System.Net.HttpStatusCode.Unauthorized
+            ? "HTTPS e certificados do painel LAB confirmados. Abra Uai Suporte pelo menu Iniciar."
             : "Instalação concluída; servidor respondeu fora do esperado. A TI deve verificar acesso de rede e serviços.";
     }
     static void DeleteTree(string path)
@@ -313,7 +312,7 @@ internal static class Installation
         SafePath(Root); SafePath(Menu);
         if (!File.Exists(StateFile)) throw new InvalidOperationException("Registro desta instalação não encontrado. Nenhum arquivo externo será removido.");
         var state = JsonSerializer.Deserialize<InstallState>(File.ReadAllText(StateFile)) ?? throw new InvalidOperationException("Registro inválido.");
-        if (state.Product != "UaiSuporte-LAB-0.5.0") throw new InvalidOperationException("Registro de outro produto; remoção bloqueada.");
+        if (state.Product != "UaiSuporte-RustDesk-Consent-LAB") throw new InvalidOperationException("Registro de outro produto; remoção bloqueada.");
         if(!state.CorporateService&&state.OwnerSid.Length>0&&InteractiveOwner.Require()!=state.OwnerSid)throw new InvalidOperationException("Conclua a remoção na conta Windows usada no cadastro.");
         Log("UNINSTALL_BEGIN");
         if(!state.CorporateService&&!state.RollbackPending&&File.Exists(Path.Combine(DeviceStore.Legacy,"identity.bin")))throw new IOException("Use o desinstalador original para cadastro legado ou conclua a atualização autorizada primeiro.");

@@ -81,7 +81,7 @@ class AuthController {
         OffsetDateTime.now().plusHours(8));
     response.addHeader(
         "Set-Cookie",
-        ResponseCookie.from("UAI_SESSION", token)
+        ResponseCookie.from("UAI_RUSTDESK_LAB_SESSION", token)
             .httpOnly(true)
             .secure(secure)
             .sameSite("Strict")
@@ -126,7 +126,7 @@ class AuthController {
     sessions.sweep();
     s.addHeader(
         "Set-Cookie",
-        ResponseCookie.from("UAI_SESSION", "")
+        ResponseCookie.from("UAI_RUSTDESK_LAB_SESSION", "")
             .path("/api")
             .httpOnly(true)
             .secure(secure)

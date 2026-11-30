@@ -9,7 +9,8 @@ public static class ServiceProtocol {
  public static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){PropertyNameCaseInsensitive=true};
  public static bool Allowed(LocalCommand c)=> (c.Action=="native-dialog"||c.DialogPid==null)&&c.Action switch {
   "native-dialog"=>c.Token==null&&c.RequestId.HasValue&&c.Decision==null&&c.DialogPid is >0,
-  "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
+  "lab-answer"=>c.Token==null&&c.RequestId.HasValue&&c.Decision is "ACCEPTED" or "DECLINED",
+  "lab-pending" or "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
   "pulse"=>c.Token==null&&c.Decision==null,
   "activate"=>c.Token is {Length:<=100}&&c.RequestId==null&&c.Decision==null,
   "consent"=>c.Token==null&&c.RequestId.HasValue&&c.Decision is "accept" or "accept-view" or "reject",

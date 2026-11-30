@@ -9,7 +9,7 @@ public record ApiReply(int Status, string Body);
 public sealed class ApiSession : IDisposable
 {
     public const string LocalOrigin = "https://uai-suporte.invalid";
-    public const string ServerOrigin = "https://suporte.internal";
+    public const string ServerOrigin = "https://suporte.internal:19443";
     readonly HttpClient http;
     readonly Func<(string Id,string Credential)?>? device;
     readonly SemaphoreSlim gate = new(1);

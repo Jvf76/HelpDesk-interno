@@ -1,0 +1,3 @@
+[submodule "lab/rustdesk/upstream"]
+	path = lab/rustdesk/upstream
+	url = https://github.com/rustdesk/rustdesk.git

@@ -1,0 +1,46 @@
+diff --git a/flutter/windows/runner/Runner.rc b/flutter/windows/runner/Runner.rc
+index 88d1854..2d3e97b 100644
+--- a/flutter/windows/runner/Runner.rc
++++ b/flutter/windows/runner/Runner.rc
+@@ -90,12 +90,12 @@ BEGIN
+         BLOCK "040904e4"
+         BEGIN
+             VALUE "CompanyName", "Purslane Tech Pte. Ltd." "\0"
+-            VALUE "FileDescription", "RustDesk Remote Desktop" "\0"
++            VALUE "FileDescription", "Uai Suporte LAB" "\0"
+             VALUE "FileVersion", VERSION_AS_STRING "\0"
+             VALUE "InternalName", "rustdesk" "\0"
+             VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
+             VALUE "OriginalFilename", "rustdesk.exe" "\0"
+-            VALUE "ProductName", "RustDesk" "\0"
++            VALUE "ProductName", "Uai Suporte LAB" "\0"
+             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+         END
+     END
+diff --git a/src/core_main.rs b/src/core_main.rs
+index b919b52..14548d1 100644
+--- a/src/core_main.rs
++++ b/src/core_main.rs
+@@ -59,6 +59,22 @@ pub fn core_main() -> Option<CoreMainAction> {
+     #[cfg(not(all(target_os = "linux", feature = "drm")))]
+     crate::load_custom_client();
+     #[cfg(windows)]
++    {
++        use hbb_common::config;
++        *config::APP_NAME.write().unwrap() = "Uai Suporte LAB".to_owned();
++        config::HARD_SETTINGS.write().unwrap().insert("conn-type".into(), "incoming".into());
++        let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
++        settings.insert("approve-mode".into(), "click".into());
++        settings.insert("allow-logon-screen-password".into(), "N".into());
++        settings.insert("direct-server".into(), "N".into());
++        settings.insert("enable-lan-discovery".into(), "N".into());
++        settings.insert("allow-remote-config-modification".into(), "N".into());
++        // Consent-only lab: no public rendezvous or relay. Never ship with an open remote path.
++        settings.insert("custom-rendezvous-server".into(), "127.0.0.1".into());
++        settings.insert("relay-server".into(), "127.0.0.1".into());
++        settings.insert("stop-service".into(), "Y".into());
++    }
++    #[cfg(windows)]
+     if !crate::platform::windows::bootstrap() {
+         // return None to terminate the process
+         return None;

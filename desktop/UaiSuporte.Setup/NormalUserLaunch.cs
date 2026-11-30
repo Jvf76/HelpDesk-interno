@@ -54,7 +54,7 @@ internal static class NormalUserLaunch
                     try
                     {
                         var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
-                        Check(CreateProcessWithTokenW(primary, 0, Installation.Executable, new StringBuilder('"' + Installation.Executable + '"'), 0x400, environment, Installation.App, ref startup, out var child));
+                        Check(CreateProcessWithTokenW(primary, 0, Installation.Executable, new StringBuilder('"' + Installation.Executable + "\" --background"), 0x400, environment, Installation.App, ref startup, out var child));
                         CloseHandle(child.Thread); CloseHandle(child.Process);
                     }
                     finally { DestroyEnvironmentBlock(environment); }
