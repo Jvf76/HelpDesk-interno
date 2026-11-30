@@ -15,6 +15,36 @@ internal static class AutomaticUpdates
     };
     private static readonly string Ready = Path.Combine(Cache, "ready.json");
 
+    private static readonly object ChoiceLock = new();
+    private static readonly string Choice = Path.Combine(Cache, "choice.txt");
+
+    private static string Id(ReleaseOffer offer) => $"{offer.Version}-{offer.Hash}";
+    private static string ReadChoice() => File.Exists(Choice) ? File.ReadAllText(Choice) : "";
+
+    internal static object? Prompt()
+    {
+        lock (ChoiceLock) {
+            if (!File.Exists(Ready)) return null;
+            var offer = Verify(File.ReadAllBytes(Ready));
+            var id = Id(offer);
+            var choice = ReadChoice();
+            if (offer.Version <= Installed || choice == "accept " + id || choice == "decline " + id) return null;
+            return new { id, version = offer.Version.ToString(), notes = offer.Notes };
+        }
+    }
+
+    internal static bool SaveChoice(string id, string decision)
+    {
+        lock (ChoiceLock) {
+            if (decision is not ("accept" or "decline") || !File.Exists(Ready)) return false;
+            var offer = Verify(File.ReadAllBytes(Ready));
+            if (offer.Version <= Installed || Id(offer) != id) return false;
+            File.WriteAllText(Choice + ".tmp", decision + " " + id);
+            File.Move(Choice + ".tmp", Choice, true);
+            return true;
+        }
+    }
+
     private static ReleaseOffer Verify(byte[] bytes)
     {
         using var key = ECDsa.Create();
@@ -37,7 +67,7 @@ internal static class AutomaticUpdates
 
     private static async Task Stage(CancellationToken stop)
     {
-        var metadata = await Client.GetByteArrayAsync("update-win-x64.json", stop);
+        var metadata = await Client.GetByteArrayAsync("update-choice-win-x64.json", stop);
         var offer = Verify(metadata);
         if (offer.Version <= Installed) return;
         DeviceStore.SecureDirectory(Cache);
@@ -80,6 +110,7 @@ internal static class AutomaticUpdates
         DeviceStore.SecureDirectory(Cache);
         var offer = Verify(await File.ReadAllBytesAsync(Ready,stop));
         if (offer.Version <= Installed) { File.Delete(Ready); return; }
+        if (ReadChoice() != "accept " + Id(offer)) return;
         var package = Package(offer);
         // Consume once: a failed or rolled back upgrade must not loop on service restart.
         File.Delete(Ready);

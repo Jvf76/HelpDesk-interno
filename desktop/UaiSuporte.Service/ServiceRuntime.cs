@@ -88,6 +88,12 @@ sealed class ServiceRuntime:IDisposable {
    lock(motorLock){lease.Pulse(pid,Environment.TickCount64,command.Unlocked,command.Indicator?command.RequestId:null);if(!command.Unlocked)StopMotor("DESKTOP_LOCKED");}
    result=Snapshot();
   }else if(command.Action=="status")result=Snapshot();
+  else if(command.Action=="update-offer"){
+   var offer=AutomaticUpdates.Prompt();
+   result=offer==null?Reply(204,new{}):Reply(200,offer);
+  }else if(command.Action=="update-choice"){
+   result=Reply(AutomaticUpdates.SaveChoice(command.UpdateId!,command.Decision!)?200:409,new{});
+  }
   else if(command.Action=="stop"){result=Reply(StopMotor("LOCAL_STOP")?200:503,new{});}
   else {await gate.WaitAsync(ct);try{result=await Handle(command,pid,ct);}finally{gate.Release();}}
   using var write=CancellationTokenSource.CreateLinkedTokenSource(ct);write.CancelAfter(3000);await ServiceProtocol.Write(pipe,result,write.Token);

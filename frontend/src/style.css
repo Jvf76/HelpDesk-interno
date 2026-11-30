@@ -910,6 +910,4 @@ button:focus-visible { outline: 2px solid #b95321; outline-offset: 3px; }
 .device-window input,.device-window button { background:#292c33; border:1px solid #515560; color:#fff; }
 .device-window button:hover { background:#363940; }
 .device-window :focus-visible { outline:3px solid #95c5ff; outline-offset:2px; }
-.device-window .device-maintenance { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:22px; }
-.device-maintenance p { flex-basis:100%; margin:0; }
 .device-window .alert { background:#421e27; color:#ffe4e9; }

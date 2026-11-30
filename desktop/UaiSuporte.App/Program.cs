@@ -35,8 +35,9 @@ sealed class SupportWindow : Form
     readonly System.Windows.Forms.Timer receivingMonitor = new(){Interval=1000};
     readonly ToolStripStatusLabel receivingStatus = new("Recepção: verificando cadastro local");
     readonly ToolStripButton stopReceiving = new("ENCERRAR ACESSO A ESTE COMPUTADOR");
-    Version? offeredUpdate;
-    static readonly HttpClient releases=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=4096};
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 30000 };
+    bool checkingUpdate;
+    Form? updatePrompt;
     readonly StatusStrip bar=new();
 
     void ShowMain(){if(closing)return;ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();if(!ready)_=Initialize();}
@@ -73,7 +74,7 @@ sealed class SupportWindow : Form
         menu.Items.Add("Sair da interface",null,(_,_)=>{if(receiver.SessionActive&&MessageBox.Show(this,"O atendimento será encerrado. O monitoramento continuará pelo serviço. Sair da interface?","Uai Suporte",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;exitRequested=true;Close();});
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowMain();
         receiver.IndicatorFailure+=(id,reason)=>Log("UAI_LOCAL_TRANSITION "+JsonSerializer.Serialize(new{session=id,component="LOCAL_UI",code=reason,at=DateTimeOffset.UtcNow}));
-        receiver.AttentionRequested+=ShowMain;
+        receiver.AttentionRequested+=()=>{updatePrompt?.Close();ShowMain();};
         FormClosing+=async(_,e)=>{
           if(closing)return;
           if(e.CloseReason==CloseReason.UserClosing&&!exitRequested&&receiver.Registered){e.Cancel=true;Background();return;}
@@ -85,10 +86,56 @@ sealed class SupportWindow : Form
         stopReceiving.Click+=async(_,_)=>await receiver.StopLocal();
         bar.BackColor=Color.FromArgb(32,34,40);bar.ForeColor=Color.White;
         receivingMonitor.Tick+=(_,_)=>{receivingStatus.Text=receiver.ConnectionState;bar.Visible=receiver.CanStopLocal||!string.IsNullOrEmpty(status.Text);stopReceiving.Visible=receiver.CanStopLocal;tray.Text=("Uai Suporte • "+receiver.ConnectionState)[..Math.Min(63,("Uai Suporte • "+receiver.ConnectionState).Length)];};
+        updateTimer.Tick += async (_,_) => await CheckForUpdatePrompt();
+        updateTimer.Start();
         receivingMonitor.Start();
         Controls.Add(bar);bar.BringToFront();
         Shown+=async (_,_)=>{if(background)Background();await receiver.Initialize();if(receiver.Registered&&background)Background();else{ShowMain();}};
-        FormClosed+=(_,_)=>{closing=true;receivingMonitor.Dispose();tray.Visible=false;tray.Dispose();view.Dispose();};
+        FormClosed+=(_,_)=>{closing=true;updatePrompt?.Close();updateTimer.Dispose();receivingMonitor.Dispose();tray.Visible=false;tray.Dispose();view.Dispose();};
+    }
+    async Task CheckForUpdatePrompt()
+    {
+        if (closing || checkingUpdate || updatePrompt != null || receiver.CanStopLocal) return;
+        checkingUpdate = true;
+        try {
+            var response = await UaiSuporte.Agent.LocalChannel.Send(new("update-offer"));
+            if (response.Status != 200 || closing || receiver.CanStopLocal) return;
+            using var data = JsonDocument.Parse(response.Body);
+            var offer = data.RootElement;
+            string version = offer.GetProperty("version").GetString()!;
+            string notes = offer.GetProperty("notes").GetString()!;
+            string id = offer.GetProperty("id").GetString()!;
+            var popup = new Form { Text = "Atualização do Uai Suporte", Icon = Icon,
+                StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false, MinimizeBox = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.FromArgb(25,28,33), ForeColor = Color.White, Font = new Font("Segoe UI", 10) };
+            var layout = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown,
+                WrapContents = false, Dock = DockStyle.Fill, Padding = new Padding(20) };
+            layout.Controls.Add(new Label { Text = $"Uai Suporte {version} disponível", AutoSize = true, Font = new Font(popup.Font, FontStyle.Bold) });
+            layout.Controls.Add(new Label { Text = notes, MaximumSize = new Size(450,0), AutoSize = true, Margin = new Padding(3,12,3,12) });
+            layout.Controls.Add(new Label { Text = "Se você autorizar, a instalação ocorrerá na próxima inicialização do serviço.", MaximumSize = new Size(450,0), AutoSize = true });
+            var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0,14,0,0) };
+            var accept = new Button { Text = "Autorizar atualização", AutoSize = true, ForeColor = Color.Black, BackColor = Color.White };
+            var decline = new Button { Text = "Ignorar esta versão", AutoSize = true, ForeColor = Color.Black, BackColor = Color.White };
+            var feedback = new Label { AutoSize = true, MaximumSize = new Size(450,0) };
+            async Task Decide(string decision) {
+                buttons.Enabled = false;
+                try {
+                    var saved = await UaiSuporte.Agent.LocalChannel.Send(new("update-choice", Decision:decision, UpdateId:id));
+                    if (popup.IsDisposed) return;
+                    if (saved.Status == 200 || saved.Status == 409) { popup.Close(); return; }
+                } catch { Log("UPDATE_CHOICE_NOT_SAVED"); }
+                if (!popup.IsDisposed) { feedback.Text = "Não foi possível salvar. Tente novamente."; buttons.Enabled = true; }
+            }
+            accept.Click += async (_,_) => await Decide("accept");
+            decline.Click += async (_,_) => await Decide("decline");
+            buttons.Controls.Add(accept); buttons.Controls.Add(decline);
+            layout.Controls.Add(buttons); layout.Controls.Add(feedback); popup.Controls.Add(layout);
+            popup.FormClosed += (_,_) => updatePrompt = null;
+            updatePrompt = popup;
+            popup.Show();
+        } catch { Log("UPDATE_PROMPT_UNAVAILABLE"); }
+        finally { checkingUpdate = false; }
     }
     async Task Initialize() {
         if(initializing||ready)return;initializing=true;
@@ -163,30 +210,6 @@ sealed class SupportWindow : Form
                 catch(InvalidOperationException ex) {reply=ApiSession.Error(400,ex.Message);}
                 catch {reply=ApiSession.Error(400,"Cadastro incompleto ou corrompido. Solicite recuperação administrativa.");}
                 finally {token="";}
-              }
-            }
-            else if(path=="/desktop/update"&&method=="GET"){
-              offeredUpdate=null;
-              try{
-                var current=Assembly.GetExecutingAssembly().GetName().Version!;
-                var text=(await releases.GetStringAsync("https://suporte.internal/lab/windows-version.txt")).Trim();
-                if(!Version.TryParse(text,out var version)||version.Build<0||version.Revision!=-1)throw new InvalidDataException();
-                if(version>new Version(current.Major,current.Minor,current.Build))offeredUpdate=version;
-                reply=new(200,JsonSerializer.Serialize(new{current=current.ToString(3),version=text,available=offeredUpdate!=null}));
-              }catch{reply=ApiSession.Error(503,"Não foi possível consultar as atualizações no servidor da TI.");}
-            }
-            else if(path=="/desktop/update-download"&&method=="POST"&&offeredUpdate!=null){
-              System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"https://suporte.internal/lab/UaiSuporte-Setup-{offeredUpdate}-Lab.exe"){UseShellExecute=true});
-              reply=new(200,"{}");
-            }
-            else if(path=="/desktop/uninstall"&&method=="POST"){
-              if(receiver.CanStopLocal)reply=ApiSession.Error(409,"Encerre o atendimento antes de desinstalar.");
-              else{
-                var installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"UaiTelecom","UaiSuporte","Installer","UaiSuporte-Setup.exe");
-                try{
-                  System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installed,"--uninstall"){UseShellExecute=true,Verb="runas"});
-                  reply=new(200,"{}");exitRequested=true;BeginInvoke((Action)Close);
-                }catch{reply=ApiSession.Error(409,"A desinstalação não foi iniciada. Confira a confirmação do Windows.");}
               }
             }
             else {

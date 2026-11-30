@@ -1,15 +1,16 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 namespace UaiSuporte.Agent;
-public record LocalCommand(string Action,string? Token=null,Guid? RequestId=null,string? Decision=null,bool Indicator=false,bool Unlocked=true,int? DialogPid=null){public override string ToString()=>"LocalCommand["+Action+", REDACTED]";}
+public record LocalCommand(string Action,string? Token=null,Guid? RequestId=null,string? Decision=null,bool Indicator=false,bool Unlocked=true,int? DialogPid=null,string? UpdateId=null){public override string ToString()=>"LocalCommand["+Action+", REDACTED]";}
 public record LocalReply(int Status,string Body);
 public static class ServiceProtocol {
  public const int Maximum=32768;
  public const string PipeName="UaiSuporte.Corporate.v1";
  public static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){PropertyNameCaseInsensitive=true};
- public static bool Allowed(LocalCommand c)=> (c.Action=="native-dialog"||c.DialogPid==null)&&c.Action switch {
+ public static bool Allowed(LocalCommand c)=> (c.Action=="update-choice"||c.UpdateId==null)&&(c.Action=="native-dialog"||c.DialogPid==null)&&c.Action switch {
+  "update-choice"=>c.UpdateId is {Length:<=100}&&c.Token==null&&c.RequestId==null&&c.Decision is "accept" or "decline",
   "native-dialog"=>c.Token==null&&c.RequestId.HasValue&&c.Decision==null&&c.DialogPid is >0,
-  "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
+  "update-offer" or "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
   "pulse"=>c.Token==null&&c.Decision==null,
   "activate"=>c.Token is {Length:<=100}&&c.RequestId==null&&c.Decision==null,
   "consent"=>c.Token==null&&c.RequestId.HasValue&&c.Decision is "accept" or "accept-view" or "reject",

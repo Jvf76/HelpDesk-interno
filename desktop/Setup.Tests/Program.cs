@@ -97,6 +97,15 @@ var offer = ReleaseOffer.Verify(Signed(message), signer);
 if (!offer.Matches(new MemoryStream(sample)) || offer.Matches(new MemoryStream(new byte[sample.Length])) ||
     offer.Matches(new MemoryStream()) || offer.Version != new Version(0,8,8)) throw new Exception("Update package validation failed");
 checks++;
+string notes = "A janela do computador exibe apenas identificação e código.";
+if (ReleaseOffer.Verify(Signed(message + "\n" + notes), signer).Notes != notes) throw new Exception("Signed update notes missing");
+checks++;
+var changedNotes = JsonSerializer.SerializeToUtf8Bytes(new {
+    message = message + "\nOutra descrição",
+    signature = signer.SignData(Encoding.UTF8.GetBytes(message + "\n" + notes), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)
+});
+Reject(() => ReleaseOffer.Verify(changedNotes, signer));
+Reject(() => ReleaseOffer.Verify(Signed(message + "\n" + new string('x',601)), signer));
 using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 Reject(() => ReleaseOffer.Verify(Signed(message), otherKey));
 Reject(() => ReleaseOffer.Verify(Signed(message.Replace("LAB", "PROD")), signer));
