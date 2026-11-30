@@ -1,5 +1,9 @@
 using System.IO.Compression;
 using UaiSuporte.Setup;
+using UaiSuporte.Service;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 int checks = 0;
 void Reject(Action action) { try { action(); } catch (InvalidDataException) { checks++; return; } throw new Exception("Expected rejection"); }
 var settings = "MeshServer=wss://mesh.internal:443/agent.ashx\nServerID=" + new string('a', 96) + "\nMeshID=group\nMeshName=Uai-Laboratorio\nMeshType=2\n";
@@ -82,4 +86,28 @@ foreach (var (index,value) in new[]{(0,""),(1,""),(2,"true"),(0,"CA_ACCEPTED\nTO
     Reject(()=>InnoRequest.Validate(malformed));
 }
 Reject(()=>InnoRequest.Validate(new[]{new string('a',43),"CA_ACCEPTED","TERMS_ACCEPTED","HOSTS_YES"}));
+using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+byte[] sample = "pacote de teste"u8.ToArray();
+string message = $"UaiSuporte-LAB-win-x64 0.8.8 {sample.Length} {Convert.ToHexString(SHA256.HashData(sample))}";
+byte[] Signed(string content) => JsonSerializer.SerializeToUtf8Bytes(new {
+    message = content,
+    signature = signer.SignData(Encoding.UTF8.GetBytes(content), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)
+});
+var offer = ReleaseOffer.Verify(Signed(message), signer);
+if (!offer.Matches(new MemoryStream(sample)) || offer.Matches(new MemoryStream(new byte[sample.Length])) ||
+    offer.Matches(new MemoryStream()) || offer.Version != new Version(0,8,8)) throw new Exception("Update package validation failed");
+checks++;
+using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+Reject(() => ReleaseOffer.Verify(Signed(message), otherKey));
+Reject(() => ReleaseOffer.Verify(Signed(message.Replace("LAB", "PROD")), signer));
+Reject(() => ReleaseOffer.Verify(Signed(message.Replace("0.8.8", "../upgrade")), signer));
+Reject(() => ReleaseOffer.Verify(new byte[4097], signer));
+if (args.Length == 4) {
+    using var publicKey = ECDsa.Create();
+    publicKey.ImportFromPem(File.ReadAllText(args[1]));
+    var published = ReleaseOffer.Verify(File.ReadAllBytes(args[2]), publicKey);
+    using var file = File.OpenRead(args[3]);
+    if (!published.Matches(file)) throw new Exception("Published package mismatch");
+    checks++;
+}
 Console.WriteLine($"PASS: {checks} setup policy checks. Windows UI/Authenticode/trust store/hosts writes/uninstall require Windows testing.");

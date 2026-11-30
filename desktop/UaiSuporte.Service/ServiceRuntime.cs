@@ -14,7 +14,7 @@ sealed class ServiceRuntime:IDisposable {
  int strikes;long nextActivation;long stopEpoch;string stopReason="LOCAL_STOP";
  static readonly JsonSerializerOptions Json=ServiceProtocol.Json;
  static LocalReply Reply(int status,object body)=>new(status,JsonSerializer.Serialize(body,Json));
- static void Log(string code){try{string p=Path.Combine(DeviceStore.Root,"service.log");if(File.Exists(p)&&new FileInfo(p).Length>1048576)File.Move(p,p+".1",true);File.AppendAllText(p,$"{DateTimeOffset.UtcNow:O} {code}\n");}catch{}}
+ internal static void Log(string code){try{string p=Path.Combine(DeviceStore.Root,"service.log");if(File.Exists(p)&&new FileInfo(p).Length>1048576)File.Move(p,p+".1",true);File.AppendAllText(p,$"{DateTimeOffset.UtcNow:O} {code}\n");}catch{}}
  void Load(){setup=DeviceStore.Read<UaiSuporte.Agent.Setup>("setup.bin");identity=Provisioning.HasIdentity?DeviceStore.Read<Identity>("identity.bin"):null;if(identity!=null){if(identity.Server!="https://suporte.internal")throw new InvalidDataException();http.DefaultRequestHeaders.Authorization=new("Bearer",identity.Token);http.DefaultRequestHeaders.Remove("X-Uai-Device");http.DefaultRequestHeaders.Add("X-Uai-Device",identity.DeviceId);}}
  public void Start(CancellationToken ct){try{Provisioning.RequireCommittedInstallation();Load();if(identity!=null)offPending=true;}catch{fault="Cadastro corrompido ou incompleto. Solicite recuperação administrativa.";blocked=true;}Log("SERVICE_START");_=NetworkLoop(ct);_=PipeLoop(ct);_=EmergencyLoop(ct);_=Watchdog(ct);}
  public void SessionChanged(){StopMotor("WINDOWS_SESSION_CHANGED");lock(motorLock)lease.Clear();}

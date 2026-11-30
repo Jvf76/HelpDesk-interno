@@ -93,7 +93,7 @@ internal static class Installation
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = machine.CreateSubKey(UninstallKey);
-        key.SetValue("DisplayName", "Uai Suporte"); key.SetValue("DisplayVersion", "0.8.6");
+        key.SetValue("DisplayName", "Uai Suporte"); key.SetValue("DisplayVersion", "0.8.7");
         key.SetValue("Publisher", "Uai Telecom - LAB não assinado"); key.SetValue("InstallLocation", Root);
         key.SetValue("UninstallString", "\"" + Installer + "\" --uninstall"); key.SetValue("DisplayIcon", Installer);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord); key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
@@ -218,6 +218,17 @@ internal static class Installation
             throw new InvalidOperationException("Instalação desfeita. Se houver cadastro anterior, preserve sua identidade. "+original.Message,original);
         }
     }
+    internal static void ApplyAutomaticUpdate() {
+        using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
+        if(!identity.IsSystem)throw new UnauthorizedAccessException();
+        var state=JsonSerializer.Deserialize<InstallState>(File.ReadAllText(StateFile));
+        if(state is not {Complete:true, CorporateService:true, Removed:false, RollbackPending:false})
+            throw new InvalidOperationException("Instalação indisponível para atualização.");
+        var installed=AssemblyName.GetAssemblyName(Path.Combine(App,"UaiSuporte.dll")).Version!;
+        if(typeof(Installation).Assembly.GetName().Version! <= installed)return;
+        Upgrade(state,_=>{});
+    }
+
     static void Upgrade(InstallState state,Action<string> report) {
         string phase="CHECK_EXISTING";
         void Stage(string name){phase=name;SetupAudit.Write("UPDATE_STAGE_"+name);}
@@ -335,6 +346,7 @@ internal static class Installation
         if(!state.RollbackPending||state.StartupOwned)RemoveOwnedUserStartup();
         if(state.CorporateService)CorporateInstallation.Remove();
         DeleteTree(App);
+        if(Directory.Exists(Path.Combine(Root,"Updates")))DeleteTree(Path.Combine(Root,"Updates"));
         if(state.CorporateService)RemoveOwnedUserUi(state.Id);
         if(state.OwnsDeviceData){
             SafePath(Provisioning.Storage);
