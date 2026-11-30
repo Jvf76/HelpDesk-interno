@@ -26,7 +26,7 @@ sealed class SupportWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
 
     readonly UaiSuporte.Agent.ReceiverWindow receiver = new(){TopLevel=false,FormBorderStyle=FormBorderStyle.None,Dock=DockStyle.Fill};
-    readonly ToolStripStatusLabel status = new("Interface incorporada • API: suporte.internal • somente receber suporte");
+    readonly ToolStripStatusLabel status = new("");
     readonly string profile = Path.Combine(UiData.Root,"WebView2");
     bool ready, closing, exitRequested, initializing;
     readonly NotifyIcon tray=new();
@@ -35,9 +35,10 @@ sealed class SupportWindow : Form
     readonly System.Windows.Forms.Timer receivingMonitor = new(){Interval=1000};
     readonly ToolStripStatusLabel receivingStatus = new("Recepção: verificando cadastro local");
     readonly ToolStripButton stopReceiving = new("ENCERRAR ACESSO A ESTE COMPUTADOR");
-    readonly TabControl tabs=new(){Dock=DockStyle.Fill};
+    Version? offeredUpdate;
+    static readonly HttpClient releases=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=4096};
     readonly StatusStrip bar=new();
-    readonly TabPage receiving=new("Este computador • consentimento e encerramento");
+
     void ShowMain(){if(closing)return;ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();if(!ready)_=Initialize();}
     void Background(){Hide();ShowInTaskbar=false;}
     static void Log(string code) {
@@ -51,13 +52,18 @@ sealed class SupportWindow : Form
     }
     public SupportWindow(bool background) {
         Log("APP_START_RECEIVE_ONLY");
-        Text="Uai Suporte • Uai Telecom"; Size=new(1250,850); MinimumSize=new(950,650);
+        Text="Uai Suporte • Uai Telecom"; Size=new(680,560); MinimumSize=new(450,400); BackColor=Color.FromArgb(16,17,20);
+        ShowInTaskbar = !background;
+        if (background) WindowState = FormWindowState.Minimized;
+        Resize += (_, _) => {
+            if (WindowState == FormWindowState.Minimized && receiver.Registered) Background();
+        };
+        view.DefaultBackgroundColor=BackColor;
         using var icon=Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico");
         Icon=new Icon(icon!);
-        var panel=new TabPage("Início"); panel.Controls.Add(view); tabs.TabPages.Add(panel);
-        receiving.Controls.Add(receiver);tabs.TabPages.Add(receiving);receiver.Show();
+        Controls.Add(receiver);receiver.Show();Controls.Add(view);view.BringToFront();
         tray.Icon=Icon;tray.Text="Uai Suporte • verificando conexão";tray.Visible=true;
-        var menu=new ContextMenuStrip();
+        var menu=new ContextMenuStrip {BackColor=Color.FromArgb(32,34,40),ForeColor=Color.White};
         menu.Items.Add("Abrir Uai Suporte",null,(_,_)=>ShowMain());
         menu.Items.Add("Copiar Meu código",null,(_,_)=>{if(!string.IsNullOrWhiteSpace(receiver.DeviceCode))Clipboard.SetText(receiver.DeviceCode);});
         var trayState=menu.Items.Add("Conectando");trayState.Enabled=false;
@@ -66,7 +72,8 @@ sealed class SupportWindow : Form
         menu.Items.Add("Ver versão",null,(_,_)=>MessageBox.Show(this,"Uai Suporte "+Assembly.GetExecutingAssembly().GetName().Version,"Uai Suporte"));
         menu.Items.Add("Sair da interface",null,(_,_)=>{if(receiver.SessionActive&&MessageBox.Show(this,"O atendimento será encerrado. O monitoramento continuará pelo serviço. Sair da interface?","Uai Suporte",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;exitRequested=true;Close();});
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowMain();
-        receiver.AttentionRequested+=()=>{ShowMain();if(tabs.TabPages.Contains(receiving))tabs.SelectedTab=receiving;};
+        receiver.IndicatorFailure+=(id,reason)=>Log("UAI_LOCAL_TRANSITION "+JsonSerializer.Serialize(new{session=id,component="LOCAL_UI",code=reason,at=DateTimeOffset.UtcNow}));
+        receiver.AttentionRequested+=ShowMain;
         FormClosing+=async(_,e)=>{
           if(closing)return;
           if(e.CloseReason==CloseReason.UserClosing&&!exitRequested&&receiver.Registered){e.Cancel=true;Background();return;}
@@ -76,19 +83,12 @@ sealed class SupportWindow : Form
         };
         bar.Items.Add(status); bar.Items.Add(receivingStatus); bar.Items.Add(stopReceiving);
         stopReceiving.Click+=async(_,_)=>await receiver.StopLocal();
-        receivingMonitor.Tick+=(_,_)=>{receivingStatus.Text=receiver.ConnectionState;bar.BackColor=receiver.SessionActive?Color.Moccasin:SystemColors.Control;tray.Text=("Uai Suporte • "+receiver.ConnectionState)[..Math.Min(63,("Uai Suporte • "+receiver.ConnectionState).Length)];};
+        bar.BackColor=Color.FromArgb(32,34,40);bar.ForeColor=Color.White;
+        receivingMonitor.Tick+=(_,_)=>{receivingStatus.Text=receiver.ConnectionState;bar.Visible=receiver.CanStopLocal||!string.IsNullOrEmpty(status.Text);stopReceiving.Visible=receiver.CanStopLocal;tray.Text=("Uai Suporte • "+receiver.ConnectionState)[..Math.Min(63,("Uai Suporte • "+receiver.ConnectionState).Length)];};
         receivingMonitor.Start();
-        Controls.Add(tabs); Controls.Add(bar);
-        Shown+=async (_,_)=>{if(background)Background();await receiver.Initialize();UpdateActivationChrome();if(receiver.Registered&&background)Background();else{ShowMain();}};
+        Controls.Add(bar);bar.BringToFront();
+        Shown+=async (_,_)=>{if(background)Background();await receiver.Initialize();if(receiver.Registered&&background)Background();else{ShowMain();}};
         FormClosed+=(_,_)=>{closing=true;receivingMonitor.Dispose();tray.Visible=false;tray.Dispose();view.Dispose();};
-    }
-    void UpdateActivationChrome() {
-      bool available=receiver.Registered;
-      foreach(var page in new[]{receiving}) {
-        if(available&&!tabs.TabPages.Contains(page))tabs.TabPages.Add(page);
-        else if(!available&&tabs.TabPages.Contains(page))tabs.TabPages.Remove(page);
-      }
-      bar.Visible=available;
     }
     async Task Initialize() {
         if(initializing||ready)return;initializing=true;
@@ -158,15 +158,37 @@ sealed class SupportWindow : Form
                 try {
                   var activation=UaiSuporte.Agent.LocalChannel.Send(new("activate",Token:token),registrationCancel.Token);
                   registrationTask=activation;var result=await activation;reply=new(result.Status,result.Body);
-                  await receiver.Initialize();UpdateActivationChrome();if(result.Status==200)Background();
+                  await receiver.Initialize();if(result.Status==200)Background();
                 } catch(HttpRequestException ex) { reply=ApiSession.Error(ex.HttpRequestError==HttpRequestError.SecureConnectionError?495:503,ex.HttpRequestError==HttpRequestError.SecureConnectionError?"Certificado TLS recusado.":"Servidor indisponível. Tente novamente mantendo o mesmo token."); }
                 catch(InvalidOperationException ex) {reply=ApiSession.Error(400,ex.Message);}
                 catch {reply=ApiSession.Error(400,"Cadastro incompleto ou corrompido. Solicite recuperação administrativa.");}
                 finally {token="";}
               }
             }
-            else if(path=="/desktop/receiving"&&method=="POST"){if(tabs.TabPages.Contains(receiving)){tabs.SelectedTab=receiving;reply=new(200,"{}");}else reply=ApiSession.Error(409,"Ative este computador primeiro.");}
-            else if(path=="/desktop/background"&&method=="POST") {if(receiver.Registered){Background();reply=new(200,"{}");}else reply=ApiSession.Error(409,"Ative este computador primeiro.");}
+            else if(path=="/desktop/update"&&method=="GET"){
+              offeredUpdate=null;
+              try{
+                var current=Assembly.GetExecutingAssembly().GetName().Version!;
+                var text=(await releases.GetStringAsync("https://suporte.internal/lab/windows-version.txt")).Trim();
+                if(!Version.TryParse(text,out var version)||version.Build<0||version.Revision!=-1)throw new InvalidDataException();
+                if(version>new Version(current.Major,current.Minor,current.Build))offeredUpdate=version;
+                reply=new(200,JsonSerializer.Serialize(new{current=current.ToString(3),version=text,available=offeredUpdate!=null}));
+              }catch{reply=ApiSession.Error(503,"Não foi possível consultar as atualizações no servidor da TI.");}
+            }
+            else if(path=="/desktop/update-download"&&method=="POST"&&offeredUpdate!=null){
+              System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"https://suporte.internal/lab/UaiSuporte-Setup-{offeredUpdate}-Lab.exe"){UseShellExecute=true});
+              reply=new(200,"{}");
+            }
+            else if(path=="/desktop/uninstall"&&method=="POST"){
+              if(receiver.CanStopLocal)reply=ApiSession.Error(409,"Encerre o atendimento antes de desinstalar.");
+              else{
+                var installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"UaiTelecom","UaiSuporte","Installer","UaiSuporte-Setup.exe");
+                try{
+                  System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installed,"--uninstall"){UseShellExecute=true,Verb="runas"});
+                  reply=new(200,"{}");exitRequested=true;BeginInvoke((Action)Close);
+                }catch{reply=ApiSession.Error(409,"A desinstalação não foi iniciada. Confira a confirmação do Windows.");}
+              }
+            }
             else {
               string? body=r.TryGetProperty("body",out var b)&&b.ValueKind!=JsonValueKind.Null?b.GetRawText():null;
               string? action=method=="GET"?path switch {"/identity"=>"identity","/connections"=>"history",_=>null}:null;

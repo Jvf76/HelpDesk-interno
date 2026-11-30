@@ -15,3 +15,7 @@ r=m.sanitize({'session':'11111111-1111-4111-8111-111111111111','stage':'CREATE_F
 assert r['failureStep']=='CLASSIC_CREATE' and r['errorCategory']=='CHILD_EXEC_FAILED' and 'SECRET' not in json.dumps(r)
 r=m.sanitize({'session':'11111111-1111-4111-8111-111111111111','failureStep':'SECRET','errorShape':'SECRET','errorCategory':'SECRET'})
 assert set(r)=={'session'}
+
+for code in ('INPUT_DESKTOP_ACCESS_DENIED', 'INPUT_DESKTOP_OPEN_FAILED', 'INPUT_DESKTOP_QUERY_FAILED', 'INPUT_DESKTOP_CHANGED', 'DISPLAY_LAYOUT_CHANGED', 'INDICATOR_NOT_VISIBLE'):
+    event = {'session':'11111111-1111-4111-8111-111111111111', 'component':'LOCAL_UI', 'code':code}
+    assert m.sanitize({**event, 'windowTitle':'SECRET'}) == event

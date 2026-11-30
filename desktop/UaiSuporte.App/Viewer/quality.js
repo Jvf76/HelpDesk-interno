@@ -4,11 +4,12 @@
   const profiles = Object.freeze({
     economy: Object.freeze({ label: 'Economia', jpeg: 30, scale: 640, interval: 200 }),
     balanced: Object.freeze({ label: 'Equilibrada', jpeg: 50, scale: 1024, interval: 50 }),
-    fluid: Object.freeze({ label: 'Fluidez', jpeg: 45, scale: 1024, interval: 33 }),
+    fluid: Object.freeze({ label: 'Fluidez', jpeg: 45, scale: 768, interval: 33 }),
     clarity: Object.freeze({ label: 'Nitidez', jpeg: 75, scale: 1024, interval: 100 }),
   });
   function create({ apply, now = () => performance.now() }) {
     let mode = 'auto', current = 'balanced', measuredAt = null, rtt = null;
+    let bestRtt = Infinity;
     let poor = 0, good = 0, lastChange = -Infinity;
     function change(name) {
       if (current === name) return;
@@ -25,12 +26,18 @@
       sample(value, bufferedBytes = 0, pendingTiles = 0) {
         if (!Number.isFinite(value) || value < 0 || value > 60000) return;
         rtt = Math.round(value); measuredAt = now();
+        bestRtt = Math.min(bestRtt, rtt);
         if (mode !== 'auto') return;
-        const congested = rtt >= 250 || bufferedBytes >= 65536 || pendingTiles >= 8;
+        const latencyRise = rtt - bestRtt;
+        const slowNetwork = latencyRise >= Math.max(100, bestRtt * 0.5);
+        const congested = slowNetwork || bufferedBytes >= 65536 || pendingTiles >= 8;
         poor = congested ? poor + 1 : 0;
-        good = !congested && rtt < 120 && bufferedBytes < 8192 && pendingTiles < 2 ? good + 1 : 0;
+        good = !congested && latencyRise < 60 && bufferedBytes < 8192 && pendingTiles < 2 ? good + 1 : 0;
         if (now() - lastChange < 20000) return;
-        if (poor >= 2) change('economy');
+        if (poor >= 2) {
+          const renderPressure = pendingTiles >= 8 && !slowNetwork && bufferedBytes < 65536;
+          change(renderPressure && current === 'balanced' ? 'fluid' : 'economy');
+        }
         else if (good >= 3) change(current === 'economy' ? 'balanced' : 'fluid');
       },
       status() {

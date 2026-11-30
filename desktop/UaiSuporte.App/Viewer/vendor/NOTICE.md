@@ -17,3 +17,5 @@ authorization boundary: the relay enforces the restricted protocol.
 
 Updates must be reviewed, rebuilt and distributed in a new signed application;
 there is no runtime download of these scripts.
+
+Uai modification: agent-desktop-0.0.2.js decodes incoming JPEG tiles from binary Blob URLs and releases each URL after decoding.

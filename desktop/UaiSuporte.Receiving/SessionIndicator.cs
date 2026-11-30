@@ -11,9 +11,11 @@ sealed class SessionIndicator : IDisposable {
  readonly System.Windows.Forms.Timer timer=new(){Interval=500};
  readonly DateTimeOffset began=DateTimeOffset.UtcNow;
  readonly Action failure;
+ readonly Action<string> report;
+ bool failureReported;
  bool disposing;
- public SessionIndicator(string requester,string mode,Action stop) {
-  failure=stop;
+ public SessionIndicator(string requester,string mode,Action stop,Action<string> report) {
+  failure=stop;this.report=report;
   try {
    foreach(var screen in Screen.AllScreens) {
     var border=new BorderWindow(screen.Bounds);
@@ -34,7 +36,17 @@ sealed class SessionIndicator : IDisposable {
    timer.Start();
   } catch {Dispose();throw;}
  }
- public bool Healthy=>!disposing&&InteractiveDesktop.Available()&&windows.Count==displays.Length*2&&displays.SequenceEqual(Screen.AllScreens.Select(s=>s.Bounds))&&windows.All(Shown);
+ public bool Healthy { get {
+  if(disposing)return false;
+  var reason=InteractiveDesktop.Status();
+  if(reason=="DEFAULT"){
+   if(!displays.SequenceEqual(Screen.AllScreens.Select(s=>s.Bounds)))reason="DISPLAY_LAYOUT_CHANGED";
+   else if(windows.Count!=displays.Length*2||!windows.All(Shown))reason="INDICATOR_NOT_VISIBLE";
+   else return true;
+  }
+  if(!failureReported){failureReported=true;report(reason);}
+  return false;
+ } }
  public void Dispose(){if(disposing)return;disposing=true;timer.Dispose();foreach(var w in windows)w.Dispose();windows.Clear();}
  sealed class BorderWindow:Form {
   public BorderWindow(Rectangle bounds) {

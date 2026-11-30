@@ -20,8 +20,10 @@ public sealed class ReceiverWindow:Form {
  readonly HashSet<string> nativeSeen=[];
  bool polling,closing,locked,faultShown,stopping;long stopNoticeUntil;string stopNotice="";public bool Registered{get;private set;}
  public event Action? AttentionRequested;
+ public event Action<Guid,string>? IndicatorFailure;
  public string? DeviceCode{get;private set;}
  public bool SessionActive{get;private set;}
+ public bool CanStopLocal=>SessionActive||indicator!=null;
  public string ConnectionState=>status.Text;
  public bool NeedsRegistration=>!Registered;
  public string ActivationError{get;private set;}="";
@@ -55,10 +57,10 @@ public sealed class ReceiverWindow:Form {
   }
   foreach(var r in requests.Where(r=>r.Status=="PENDING"&&r.Expires_At>DateTimeOffset.UtcNow)){
    if(stopping||!prompted.Add(r.Id)||locked)continue;
-   AttentionRequested?.Invoke();using var dialog=new ConsentDialog(r);dialog.ShowDialog(this);
+   AttentionRequested?.Invoke();using var dialog=new ConsentDialog(r);dialog.ShowDialog(TopLevelControl??this);
    string decision=locked||!InteractiveDesktop.Available()?"reject":dialog.Decision;
    if(decision!="reject"){
-    indicator?.Dispose();indicator=new SessionIndicator(r.Technician,decision=="accept-view"?"VIEW":r.Mode,()=>{if(!IsDisposed)BeginInvoke((Action)(async()=>await StopLocal()));});displayed=r.Id;
+    indicator?.Dispose();indicator=new SessionIndicator(r.Technician,decision=="accept-view"?"VIEW":r.Mode,()=>{if(!IsDisposed)BeginInvoke((Action)(async()=>await StopLocal()));},reason=>IndicatorFailure?.Invoke(r.Id,reason));displayed=r.Id;
     var ack=await LocalChannel.Send(new("pulse",RequestId:displayed,Indicator:indicator.Healthy,Unlocked:!locked&&InteractiveDesktop.Available()));if(ack.Status!=200)throw new IOException();
    }
    var answer=await LocalChannel.Send(new("consent",RequestId:r.Id,Decision:decision));
@@ -81,14 +83,14 @@ sealed class ConsentDialog:Form {
  public string Decision{get;private set;}="reject";
  public ConsentDialog(Request r){
   Text="Uai Suporte • Solicitação de acesso";
-  ClientSize=new(530,270);StartPosition=FormStartPosition.CenterParent;TopMost=true;
+  BackColor=Color.FromArgb(24,26,31);ForeColor=Color.White;ClientSize=new(530,270);StartPosition=FormStartPosition.CenterParent;TopMost=true;
   var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new(20),FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
   bool control=r.Mode=="CONTROL";
   string permissions=control
    ?"Ao aceitar, você autoriza a equipe a visualizar sua tela, controlar o teclado e o mouse, usar a área de transferência e transferir arquivos durante este atendimento."
    :"Ao aceitar, você autoriza a equipe a visualizar sua tela durante este atendimento.";
   panel.Controls.Add(new Label{Text=$"{r.Technician} solicita acesso pelo painel Uai Suporte.\n\n{permissions}\n\nConfirme também a janela de autorização do motor. Você pode fechar esta solicitação para recusar ou encerrar o acesso pela barra de sessão.",AutoSize=true,MaximumSize=new(470,0)});
-  var accept=new Button{Text="Aceitar",AutoSize=true,Margin=new(3,12,3,3),Enabled=control||r.Mode=="VIEW"};
+  var accept=new Button{Text="Aceitar",BackColor=Color.FromArgb(52,58,68),ForeColor=Color.White,FlatStyle=FlatStyle.Flat,AutoSize=true,Margin=new(3,12,3,3),Enabled=control||r.Mode=="VIEW"};
   accept.Click+=(_,_)=>{Decision=control?"accept":"accept-view";Close();};
   panel.Controls.Add(accept);Controls.Add(panel);
  }

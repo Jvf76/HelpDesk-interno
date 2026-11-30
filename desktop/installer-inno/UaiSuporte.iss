@@ -10,16 +10,17 @@
 [Setup]
 AppId=UaiSuporte-LAB-Inno
 AppName=Uai Suporte
-AppVersion=0.8.2
+AppVersion=0.8.6
 AppPublisher=Uai Telecom
-VersionInfoVersion=0.8.2.0
+VersionInfoVersion=0.8.6.0
 DefaultDirName={autopf}\UaiTelecom\UaiSuporte
 CreateAppDir=no
 Uninstallable=no
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-WizardStyle=classic light
+WizardStyle=classic dark
+WizardSizePercent=100
 DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -31,7 +32,7 @@ WizardImageFile=assets\wizard.bmp
 WizardSmallImageFile=assets\small.bmp
 LicenseFile=..\..\.tools\setup-deps\webview2-license.txt
 OutputDir={#OutputPath}
-OutputBaseFilename=UaiSuporte-Setup-0.8.2-Lab
+OutputBaseFilename=UaiSuporte-Setup-0.8.6-Lab
 Compression=none
 SolidCompression=no
 SetupLogging=no
@@ -41,7 +42,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 
 [Messages]
 WelcomeLabel1=Bem-vindo ao Assistente de Instalação do Uai Suporte
-WelcomeLabel2=O assistente instalará o Uai Suporte neste computador.%n%nClique em Avançar para continuar.%n%nVersão LAB 0.8.2 — uso autorizado em laboratório. Instalador não assinado.
+WelcomeLabel2=O assistente instalará o Uai Suporte neste computador.%n%nClique em Avançar para continuar.%n%nVersão LAB 0.8.6 — uso autorizado em laboratório. Instalador não assinado.
 FinishedHeadingLabel=Concluindo o Assistente de Instalação do Uai Suporte
 FinishedLabel=O Uai Suporte foi instalado com sucesso neste computador.%n%nAbra o Uai Suporte pelo menu Iniciar. Atualizações preservam o cadastro existente; somente uma primeira ativação exige token.
 ReadyLabel1=Pronto para instalar o Uai Suporte.

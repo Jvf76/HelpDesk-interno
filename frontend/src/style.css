@@ -901,3 +901,15 @@ button:focus-visible { outline: 2px solid #b95321; outline-offset: 3px; }
 .device-code { font-size: 30px; letter-spacing: 2px; overflow-wrap: anywhere; }
 
 .login.first-access { display:grid; grid-template-columns:minmax(0,1fr); }
+
+.device-window { color-scheme:dark; min-height:100vh; max-width:none; display:grid; align-content:center; justify-items:center; background:#101114; color:#fafafa; padding:24px; }
+.device-window .card { width:min(100%,540px); background:#191b20; color:#fafafa; border:1px solid #373b44; border-radius:12px; padding:24px; }
+.device-window h1,.device-window h2,.device-window label { color:#fafafa; }
+.device-window p { color:#d2d5dd; }
+.device-window .device-code { color:white; font:600 clamp(20px,5vw,32px) monospace; }
+.device-window input,.device-window button { background:#292c33; border:1px solid #515560; color:#fff; }
+.device-window button:hover { background:#363940; }
+.device-window :focus-visible { outline:3px solid #95c5ff; outline-offset:2px; }
+.device-window .device-maintenance { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:22px; }
+.device-maintenance p { flex-basis:100%; margin:0; }
+.device-window .alert { background:#421e27; color:#ffe4e9; }

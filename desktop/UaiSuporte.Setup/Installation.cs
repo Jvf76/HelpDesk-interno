@@ -93,7 +93,7 @@ internal static class Installation
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = machine.CreateSubKey(UninstallKey);
-        key.SetValue("DisplayName", "Uai Suporte"); key.SetValue("DisplayVersion", "0.8.2");
+        key.SetValue("DisplayName", "Uai Suporte"); key.SetValue("DisplayVersion", "0.8.6");
         key.SetValue("Publisher", "Uai Telecom - LAB não assinado"); key.SetValue("InstallLocation", Root);
         key.SetValue("UninstallString", "\"" + Installer + "\" --uninstall"); key.SetValue("DisplayIcon", Installer);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord); key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
@@ -204,7 +204,7 @@ internal static class Installation
             CorporateInstallation.Register();
             Directory.CreateDirectory(Menu);
             Shortcut(Path.Combine(Menu, "Uai Suporte.lnk"), Executable);
-            Shortcut(Path.Combine(Menu, "Desinstalar Uai Suporte.lnk"), Installer, "--uninstall");
+            // Uninstallation is available inside the app and in Windows Installed apps.
             Log("STARTUP_AND_SHORTCUTS_OK");
             state.Complete = true; Save(state);CorporateInstallation.Start(); Log("INSTALL_COMPLETE");
         }
@@ -261,6 +261,8 @@ internal static class Installation
             File.Copy(Environment.ProcessPath!,Installer,true);RegisterUninstaller();
             Stage("COMMIT_CLEANUP");committed=true;transaction.Commit();File.Delete(oldInstaller);RemoveOwnedUserStartup();
             if(legacy){foreach(string file in new[]{"identity.bin","setup.bin","pending-enrollment.bin","account-registration.bin","activation-recovery.bin"})File.Delete(Path.Combine(DeviceStore.Legacy,file));DeleteTree(Path.Combine(DeviceStore.Legacy,"Mesh"));}
+            var legacyShortcut=Path.Combine(Menu,"Desinstalar Uai Suporte.lnk");
+            if(File.Exists(legacyShortcut))File.Delete(legacyShortcut);
             Log("UPDATE_COMPLETE_IDENTITY_PRESERVED");
         }catch(Exception original){
             SetupAudit.Write("UPDATE_STAGE_FAILED_"+phase,original);

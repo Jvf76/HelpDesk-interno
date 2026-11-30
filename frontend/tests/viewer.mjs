@@ -59,7 +59,7 @@ try {
     await page.goto("https://mesh.internal/uai-viewer/index.html");
     await page.click('#fullscreen');
     await page.waitForFunction(()=>!!document.fullscreenElement);
-    assert.equal(await page.locator('#fullscreen').textContent(),'Sair da tela cheia');
+    await page.getByRole('button',{name:'Sair da tela cheia',exact:true}).waitFor();
     await page.click('#fullscreen');
     await page.waitForFunction(()=>!document.fullscreenElement);
     if(web)await page.evaluate(()=>{window.deliver=({data})=>window.postMessage({uaiViewer:true,payload:data},location.origin);});
@@ -103,29 +103,20 @@ try {
       const image = document.createElement("canvas");
       image.width = image.height = 32;
       const ctx = image.getContext("2d");
-      ctx.fillStyle = "red";
-      ctx.fillRect(0, 0, 32, 32);
-      const bytes = Uint8Array.from(
-        atob(image.toDataURL("image/jpeg").split(",")[1]),
-        (c) => c.charCodeAt(0),
-      );
-      const packet = new Uint8Array(bytes.length + 8);
-      packet.set([0, 3, packet.length >> 8, packet.length & 255, 0, 0, 0, 0]);
-      packet.set(bytes, 8);
-      window.socket.onmessage({ data: packet.buffer });
+      // Queue successive JPEG updates to the same region. The last one must win.
+      for(let i=0;i<24;i++){
+        ctx.fillStyle=i===23?"red":"blue";
+        ctx.fillRect(0,0,32,32);
+        const bytes=Uint8Array.from(atob(image.toDataURL("image/jpeg").split(",")[1]),c=>c.charCodeAt(0));
+        const packet=new Uint8Array(bytes.length+8);
+        packet.set([0,3,packet.length>>8,packet.length&255,0,0,0,0]);
+        packet.set(bytes,8);
+        window.socket.onmessage({data:packet.buffer});
+      }
     });
-    await page.waitForFunction(() =>
-      window.events.some((e) => e.kind === "frame"),
-    );
-    assert(
-      (await page.evaluate(
-        () =>
-          document
-            .querySelector("canvas")
-            .getContext("2d")
-            .getImageData(10, 10, 1, 1).data[0],
-      )) > 200,
-    );
+    await page.waitForFunction(()=>window.events.some(e=>e.kind==="frame") &&
+      document.getElementById("Desk").getContext("2d").getImageData(10,10,1,1).data[0]>200);
+
     // Drawing alone cannot enable input; the relay must confirm all authorization gates.
     await page.locator("canvas").click({position:{x:10,y:10}});await page.keyboard.press("a");
     assert.deepEqual(await page.evaluate(()=>window.sent.filter(x=>Array.isArray(x)&&[1,2,85].includes((x[0]<<8)|x[1]))),[]);
@@ -141,20 +132,55 @@ try {
     assert(await page.evaluate(()=>window.sent.some(x=>Array.isArray(x)&&x[1]===12&&x[5]===2)), 'monitor switch command missing');
     // Real adapter consumes the SDK RTT callback and sends the existing quality command.
     await page.evaluate(() => {
+      window.socket.onmessage({data:JSON.stringify({ctrlChannel:102938,type:'rtt',time:Date.now()-50})});
       for (let i=0;i<2;i++) window.socket.onmessage({data:JSON.stringify({ctrlChannel:102938,type:'rtt',time:Date.now()-400})});
     });
     await page.waitForFunction(() => document.getElementById('metrics').textContent.includes('Economia'));
     await page.selectOption('#quality', 'fluid');
-    assert(await page.evaluate(()=>window.sent.some(x=>Array.isArray(x)&&x[1]===5&&x[5]===45&&x[8]===0&&x[9]===33)), 'fluid capture interval missing');
+    assert(await page.evaluate(()=>window.sent.some(x=>Array.isArray(x)&&x[1]===5&&x[5]===45&&x[6]===3&&x[7]===0&&x[8]===0&&x[9]===33)), 'fluid capture interval missing');
     await page.selectOption('#quality', 'clarity');
     assert(await page.evaluate(() => window.sent.some(x => Array.isArray(x) && x[1]===5 && x[5]===75)), 'quality command missing');
     const before = await page.evaluate(() => window.sent.length);
+    await page.evaluate(() => document.addEventListener('contextmenu', event => {
+      window.localMenuSuppressed = event.defaultPrevented;
+    }, {once: true}));
+    await page.locator('canvas').click({button: 'right', position: {x: 10, y: 10}});
+    assert.equal(await page.evaluate(() => window.localMenuSuppressed), true);
+    const rightButton = await page.evaluate(start => window.sent.slice(start)
+      .filter(packet => Array.isArray(packet) && packet[1] === 2 && packet[5])
+      .map(packet => packet[5]), before);
+    assert.deepEqual(rightButton, viewOnly ? [] : [8, 16]);
     await page.locator("canvas").click({ position: { x: 10, y: 10 } });
     await page.keyboard.press("a");
     const after = await page.evaluate(() => window.sent.length);
     const input = await page.evaluate(start => window.sent.slice(start).filter(x => Array.isArray(x) && [1,2,85].includes((x[0]<<8)|x[1])).map(x => (x[0]<<8)|x[1]), before);
     if (viewOnly) assert.deepEqual(input, [], "VIEW sent input");
     else {assert(input.includes(2), "CONTROL missing mouse");assert(input.includes(1)||input.includes(85), "CONTROL missing keyboard");}
+    await page.locator('#view-size').focus();
+    const keysSent = () => page.evaluate(() => window.sent.filter(p => Array.isArray(p) && [1,85].includes(p[1])).length);
+    const beforeToolbar = await keysSent();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await keysSent(), beforeToolbar, 'local toolbar must not forward keys');
+    await page.evaluate(() => { const c = document.querySelector('canvas'); c.width = 2000; c.height = 1400; });
+    await page.selectOption('#view-size', 'fit');
+    assert(await page.evaluate(() => {
+      const c = document.querySelector('canvas'), v = document.querySelector('#screen');
+      return c.clientHeight <= v.clientHeight && c.clientWidth <= v.clientWidth;
+    }));
+    await page.selectOption('#view-size', 'original');
+    const point = await page.evaluate(() => {
+      const v = document.querySelector('#screen'), c = document.querySelector('canvas');
+      v.scrollTo(200, 180);
+      const r = c.getBoundingClientRect(), box = v.getBoundingClientRect();
+      return {width:c.clientWidth, x:Math.floor(box.left)+40, y:Math.floor(box.top)+40, left:r.left, top:r.top};
+    });
+    assert.equal(point.width, 2000);
+    await page.mouse.click(point.x, point.y);
+    if (!viewOnly) {
+      const last = await page.evaluate(() => window.sent.filter(p => Array.isArray(p) && p[1]===2).at(-1));
+      assert.equal(last[6]*256+last[7], Math.floor(point.x-point.left));
+      assert.equal(last[8]*256+last[9], Math.floor(point.y-point.top));
+    }
     await page.getByRole("button", { name: "Encerrar sessão" }).click();
     assert.equal(await page.evaluate(() => window.socket.closed), true);
     assert.equal(

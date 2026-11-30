@@ -12,6 +12,9 @@ string stats=Row("Folhas impressas","",true)+Row("Total","177593")+
  Row("Impressora","",true)+Row("Número de série","701533HH09191")+Row("Nome do modelo","Lexmark MX511de")+Row("Data da impressão","2019-05-11");
 var now=new DateTimeOffset(2026,11,26,11,45,29,TimeSpan.FromHours(-3));
 var reading=LexmarkReport.Parse(info,stats,now,now.AddSeconds(4));
+var alternate=LexmarkReport.Parse(info.Replace(LexmarkReport.Serial,"ANOTHER-TEST"),stats.Replace(LexmarkReport.Serial,"ANOTHER-TEST"),now,now,"ANOTHER-TEST","192.168.3.6");
+Assert(alternate.Serial=="ANOTHER-TEST" && alternate.Ip=="192.168.3.6","Address and identity from job");
+Reject(()=>LexmarkReport.Parse(info,stats,now,now,"ANOTHER-TEST","192.168.3.6"),"Wrong device at configured address");
 Assert(reading.MonoMediaTotal==237181 && reading.GeneralCount==237328,"Separate indicators");
 Reject(()=>LexmarkReport.Parse(info.Replace("701533HH09191","701533HH0917C"),stats,now,now),"Wrong identity");
 Reject(()=>LexmarkReport.Parse(info,stats.Replace("701533HH09191","OTHER_COMPONENT"),now,now),"Component serial not printer");

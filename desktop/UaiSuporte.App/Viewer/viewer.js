@@ -3,21 +3,36 @@ var urlargs={};let desktop=null,expiry=null,connectionTimer=null,watch=null,pain
 const send=(kind)=>window.chrome.webview.postMessage({kind});
 window.addEventListener('error',()=>{send('viewer-error');stop(false);});
 function stop(notify=true){activeDeadlineSet=false;activeUntil=0;document.getElementById('mode').textContent='Entrada bloqueada';clearTimeout(expiry);clearTimeout(connectionTimer);clearInterval(watch);if(desktop){const d=desktop;desktop=null;clearInterval(d.latency.lastSend);d.latency.lastSend=null;d.latency.callback=null;d.m.stopInput=true;d.m.UnGrabKeyInput();d.m.UnGrabMouseInput();d.Stop();}const c=document.getElementById('Desk');c.getContext('2d').clearRect(0,0,c.width,c.height);document.getElementById('state').textContent='Sessão encerrada • imagem e controle desativados';if(notify)send('stop');}
+document.getElementById('Desk').addEventListener('contextmenu', event => event.preventDefault());
 document.getElementById('stop').onclick=()=>stop();
 window.addEventListener('beforeunload',()=>stop(false));
-window.addEventListener('blur',()=>{if(desktop)desktop.m.UnGrabKeyInput();});
+function releaseKeyboard() {
+ if (!desktop?.m.xxKeyInputGrab) return;
+ desktop.m.handleReleaseKeys();
+ desktop.m.UnGrabKeyInput();
+}
+window.addEventListener('blur', releaseKeyboard);
+document.getElementById('Desk').addEventListener('blur', releaseKeyboard);
+document.getElementById('view-size').onchange = event => {
+ document.getElementById('screen').dataset.size = event.target.value;
+};
 window.chrome.webview.addEventListener('message',({data})=>{
  if(data.action==='stop'){stop(false);return;}
  if(data.action!=='start'||desktop||typeof data.authCookie!=='string'||data.expiresAt<=Date.now())return;
  document.getElementById('mode').textContent=data.viewOnly?'Visualização solicitada — aguardando confirmação no computador acessado':'Controle solicitado — aguardando confirmação no computador acessado';
  painted=false;nativePromptSeen=false;activeDeadlineSet=false;activeUntil=0;
  desktop=CreateAgentRedirect(null,CreateAgentRemoteDesktop('Desk'),'mesh.internal',data.authCookie,null,'/');
+ // The input encoder uses page coordinates; account for scrolling inside the viewer.
+ desktop.m.GetPositionOfControl = element => {
+  const rect = element.getBoundingClientRect();
+  return [rect.left + window.scrollX, rect.top + window.scrollY];
+ };
  desktop.attemptWebRTC=false;desktop.debugmode=0;desktop.m.debugmode=0;desktop.options={};
  desktop.m.UseExtendedKeyFlag=true;desktop.m.stopInput=true;desktop.m.CompressionLevel=50;desktop.m.ScalingLevel=1024;
  quality=UaiQuality.create({apply:p=>{if(desktop?.State===3)desktop.m.SendCompressionLevel(1,p.jpeg,p.scale,p.interval);}});
  quality.select(document.getElementById('quality').value);
  desktop.m.CompressionLevel=quality.profile.jpeg;desktop.m.ScalingLevel=quality.profile.scale;desktop.m.FrameRateTimer=quality.profile.interval;
- desktop.latency.callback=ms=>{if(desktop)quality.sample(ms,desktop.socket?.bufferedAmount||0,desktop.m.PendingOperations.length);};
+ desktop.latency.callback=ms=>{if(desktop)quality.sample(ms,desktop.socket?.bufferedAmount||0,desktop.m.tilesReceived-desktop.m.TilesDrawn);};
  const activeDesktop=desktop;
  const monitorControls=UaiMonitors.attach(desktop,()=>desktop===activeDesktop&&activeDeadlineSet&&Date.now()<activeUntil,send);
  const ctx=desktop.m.Canvas,draw=CanvasRenderingContext2D.prototype.drawImage.bind(ctx);

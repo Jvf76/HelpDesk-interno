@@ -24,7 +24,7 @@ sealed class PrinterLab : Form {
     sealed record State(string Status="DISABLED",int Attempts=0,DateTimeOffset? NextAttempt=null,string? Folder=null,string? MessageId=null);
     State state=new();
     public PrinterLab() {
-        Text="Uai Suporte • Impressoras LAB";Font=new Font("Segoe UI",10);ClientSize=new(720,590);MinimumSize=new(650,560);AutoScaleMode=AutoScaleMode.Dpi;
+        BackColor=Color.FromArgb(24,26,31);ForeColor=Color.White;Text="Uai Suporte • Impressoras LAB";Font=new Font("Segoe UI",10);ClientSize=new(720,590);MinimumSize=new(650,560);AutoScaleMode=AutoScaleMode.Dpi;
         var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new(24)};
         void Label(string text){panel.Controls.Add(new Label{Text=text,AutoSize=true,MaximumSize=new(650,0),Margin=new(0,0,0,12)});}
         Label("Teste único: 26/11/2026 às 14h (Brasília)");
@@ -34,6 +34,8 @@ sealed class PrinterLab : Form {
         Label("Senha SMTP (protegida pelo Windows para este usuário, não exibida depois de salvar):");
         panel.Controls.Add(password);panel.Controls.Add(arm);panel.Controls.Add(preview);panel.Controls.Add(cancel);panel.Controls.Add(status);
         var files=new Button{Text="Abrir pasta dos resultados",AutoSize=true};panel.Controls.Add(files);
+        password.BackColor=Color.FromArgb(42,45,52);password.ForeColor=Color.White;
+        foreach(var button in new[]{arm,cancel,preview,files}){button.FlatStyle=FlatStyle.Flat;button.BackColor=Color.FromArgb(50,53,60);button.ForeColor=Color.White;}
         files.Click+=(_,_)=>{Directory.CreateDirectory(Root);Process.Start(new ProcessStartInfo(Root){UseShellExecute=true});};
         Controls.Add(panel);
         using var iconStream=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico");

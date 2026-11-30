@@ -130,12 +130,10 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         //if (obj.targetnode != null) obj.Debug("ProcessPictureMsg " + X + "," + Y + " - " + obj.targetnode.substring(0, 8));
         var tile = new Image();
         tile.xcount = obj.tilesReceived++;
-        var r = obj.tilesReceived, tdata = data.slice(4), ptr = 0, strs = [];
-        // String.fromCharCode.apply() can't handle very large argument count, so we have to split like this.
-        while ((tdata.byteLength - ptr) > 50000) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr, ptr + 50000))); ptr += 50000; }
-        if (ptr > 0) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr))); } else { strs.push(String.fromCharCode.apply(null, tdata)); }
-        tile.src = 'data:image/jpeg;base64,' + btoa(strs.join(''));
+        var r = obj.tilesReceived;
+        var imageUrl = URL.createObjectURL(new Blob([data.subarray(4)], { type: 'image/jpeg' }));
         tile.onload = function () {
+            URL.revokeObjectURL(imageUrl);
             //console.log('DecodeTile #' + this.xcount);
             if ((obj.Canvas != null) && (obj.KillDraw < r) && (obj.State != 0)) {
                 obj.PendingOperations.push([r, 2, tile, X, Y]);
@@ -144,7 +142,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 obj.PendingOperations.push([r, 0]);
             }
         }
-        tile.onerror = function () { console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
+        tile.onerror = function () { URL.revokeObjectURL(imageUrl); console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
+        tile.src = imageUrl;
     }
 
     obj.DoPendingOperations = function () {
@@ -238,7 +237,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
             case 3: // Tile
                 if (obj.FirstDraw) obj.onResize();
                 //console.log('TILE', X, Y, cmdsize);
-                obj.ProcessPictureMsg(view.slice(4), X, Y);
+                obj.ProcessPictureMsg(view.subarray(4), X, Y);
                 break;
             case 7: // Screen size
                 obj.ProcessScreenMsg(X, Y);

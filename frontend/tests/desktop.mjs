@@ -19,7 +19,7 @@ try {
    else if(r.path==='/desktop/activate'){activated=true;}
    else if(r.path==='/identity') {status=activated?200:401;body=activated?{id:'test',name:'Windows TESTE',public_code:'ABCD12345678'}:{message:'Ativação necessária.'};}
    else if(r.path==='/desktop/device') body={state:'Online • TESTE SIMULADO'};
-   else if(r.path==='/connections')body=[];
+   else if(r.path==='/desktop/update')body={current:'0.8.4',version:'0.8.5',available:true};
    return {id:r.id,status,body:JSON.stringify(body)};
   });
   await page.addInitScript(()=>{
@@ -43,7 +43,10 @@ try {
   assert.equal(await page.getByText('Sessão expirada. Entre novamente.',{exact:true}).count(),0);checks+=4;
   assert.equal(await page.getByRole('heading',{name:'Conectar a outro computador',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Conectar',exact:true}).count(),0);checks+=2;
-  if(mode==='activated'){await page.getByRole('button',{name:'Manter na bandeja'}).click();assert(calls.includes('/desktop/background'));checks++;}
+  if(mode==='activated'){await page.getByRole('button',{name:'Verificar atualizações'}).click();await page.getByRole('button',{name:'Baixar atualização'}).click();assert(calls.includes('/desktop/update-download'));assert.equal(await page.getByText('Histórico deste computador').count(),0);
+    assert.equal(await page.getByText('Suporte em segundo plano',{exact:true}).count(),0);
+    assert.equal(await page.locator('.device-window').evaluate(el=>getComputedStyle(el).colorScheme),'dark');
+    await page.getByRole('button',{name:'Desinstalar',exact:true}).click();assert(calls.includes('/desktop/uninstall'));checks+=4;}
 
   await page.close();
  }

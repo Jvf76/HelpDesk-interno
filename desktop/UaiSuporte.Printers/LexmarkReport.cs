@@ -44,32 +44,37 @@ public static class LexmarkReport {
             throw new InvalidDataException("Contador não inteiro ou formato desconhecido.");
         return n;
     }
-    public static long ValidateIdentity(string info) {
+    public static long ValidateIdentity(string info,string expectedSerial=Serial) {
         var rows=Rows(info);
-        if(!Clean(info).Contains(Model, StringComparison.Ordinal) || Unique(rows,"Número de série")!=Serial)
+        if(!Clean(info).Contains(Model, StringComparison.Ordinal) || Unique(rows,"Número de série")!=expectedSerial)
             throw new InvalidDataException("Identidade da impressora não corresponde ao teste.");
         return Count(Unique(rows,"Contagem pág."));
     }
-    public static PrinterReading Parse(string info,string statistics,DateTimeOffset started,DateTimeOffset finished) {
+    public static PrinterReading Parse(string info,string statistics,DateTimeOffset started,DateTimeOffset finished,string expectedSerial=Serial,string ip=Ip) {
         if(finished<started) throw new InvalidDataException("Horário de coleta inconsistente.");
-        long general=ValidateIdentity(info);
+        long general=ValidateIdentity(info,expectedSerial);
         var rows=Rows(statistics);var identity=Section(rows,"Impressora");
-        if(Unique(identity,"Número de série")!=Serial || Unique(identity,"Nome do modelo")!=Model)
+        if(Unique(identity,"Número de série")!=expectedSerial || Unique(identity,"Nome do modelo")!=Model)
             throw new InvalidDataException("Identidade divergente nas estatísticas.");
         var section=Section(rows,"Lados monocromáticos impressos");
         long total=Count(Unique(section,"Total"));
         var items=section.Where(x=>x.Label!="Total").ToArray();
         if(items.Length==0 || items.Aggregate(0L,(sum,x)=>checked(sum+Count(x.Value)))!=total)
             throw new InvalidDataException("Soma de lados por mídia diverge do total.");
-        return new(Model,Serial,Ip,total,general,started,finished);
+        return new(Model,expectedSerial,ip,total,general,started,finished);
     }
-    public static async Task<PrinterReading> Collect(string directory,CancellationToken token) {
+    public static async Task<PrinterReading> Collect(string directory,CancellationToken token,string ip=Ip,string expectedSerial=Serial) {
+        if(!IPAddress.TryParse(ip,out var address) || address.ToString()!=ip || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)
+            throw new InvalidDataException("Endereço IPv4 inválido.");
+        var octets=address.GetAddressBytes();
+        if(!(octets[0]==10 || octets[0]==172 && octets[1] is >=16 and <=31 || octets[0]==192 && octets[1]==168))
+            throw new InvalidDataException("A impressora deve estar na rede privada da loja.");
         Directory.CreateDirectory(directory);
         using var handler=new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false,UseDefaultCredentials=false};
         using var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(30)};
         async Task<string> Read(string name) {
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(30));
-            using var response=await client.GetAsync($"http://{Ip}/cgi-bin/dynamic/printer/config/reports/{name}.html",HttpCompletionOption.ResponseHeadersRead,deadline.Token);
+            using var response=await client.GetAsync($"http://{ip}/cgi-bin/dynamic/printer/config/reports/{name}.html",HttpCompletionOption.ResponseHeadersRead,deadline.Token);
             if(response.StatusCode!=HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
                 throw new InvalidDataException("A impressora não retornou o HTML esperado.");
             await using var stream=await response.Content.ReadAsStreamAsync(deadline.Token);using var memory=new MemoryStream();
@@ -86,9 +91,9 @@ public static class LexmarkReport {
             return html;
         }
         var start=DateTimeOffset.Now;
-        string info=await Read("deviceinfo");ValidateIdentity(info); // Before fetching counters from statistics.
+        string info=await Read("deviceinfo");ValidateIdentity(info,expectedSerial); // Before fetching counters from statistics.
         string statistics=await Read("devicestatistics");
-        return Parse(info,statistics,start,DateTimeOffset.Now);
+        return Parse(info,statistics,start,DateTimeOffset.Now,expectedSerial,ip);
     }
     public static byte[] Pdf(PrinterReading reading) {
         // Fixed one-page PDF. Values are numeric/validated; no HTML/scripts or external resources.
@@ -103,10 +108,10 @@ public static class LexmarkReport {
             "Fonte desta leitura: HTML de Estatisticas do dispositivo.",
             "Este PDF foi gerado pelo Uai Suporte; nao e exportacao nativa.","",
             "Validacao: fonte candidata em teste, equivalencia ainda nao homologada.",
-            "A foto recebida em 26/11/2026 mostrou 237.181 no campo solicitado.",
-            "O valor acima e coletado agora; nao e copiado daquela foto.","",
+            reading.Serial==Serial?"A foto recebida em 26/11/2026 mostrou 237.181 no campo solicitado.":"",
+            "Valor obtido na coleta indicada acima.","",
             "Contador geral (separado): "+reading.GeneralCount.ToString("N0",CultureInfo.GetCultureInfo("pt-BR")),
-            "Relogio interno informado como incorreto (2019).",
+            reading.Serial==Serial?"Relogio interno informado como incorreto (2019).":"",
             "As datas acima usam o relogio Windows, nao o da impressora.","",
             "Leitura acumulada. Sem calculo de consumo mensal neste teste.",
             "Nenhuma pagina fisica foi solicitada pelo coletor.",
