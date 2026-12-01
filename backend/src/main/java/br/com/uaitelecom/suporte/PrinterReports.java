@@ -30,7 +30,19 @@ class PrinterReports {
   List<Map<String,Object>> jobs(Object batch){
     return db.list("SELECT batch,printer_id,CASE WHEN status='WAITING' AND requested_at<? THEN 'EXPIRED' ELSE status END AS status,received_at FROM printer_job WHERE batch=? AND printer_id IN (SELECT id FROM printer WHERE removed_at IS NULL) ORDER BY printer_id",OffsetDateTime.now().minusMinutes(15),batch);
   }
-  record PrinterInput(@NotBlank @Size(max=100) String label,@Size(max=60) String serial){}
+  enum Profile { INVENTORY, LEXMARK_MX511DE }
+  record PrinterInput(@NotBlank @Size(max=100) String label,@Size(max=60) String serial,@Size(max=15) String ip,Profile profile){}
+  static String printerIp(String value){
+    if(value!=null && value.matches("(10|172|192)(\\.(0|[1-9][0-9]{0,2})){3}")){
+      int[] parts=Arrays.stream(value.split("\\.")).mapToInt(Integer::parseInt).toArray();
+      if(Arrays.stream(parts).allMatch(n->n<=255) && (parts[0]==10 || parts[0]==172 && parts[1]>=16 && parts[1]<=31 || parts[0]==192 && parts[1]==168))return value;
+    }
+    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Informe o IPv4 privado da impressora na rede da loja.");
+  }
+  static void checkSerial(boolean supported,String serial){
+    if(supported && (serial==null || !serial.matches("[A-Za-z0-9-]{1,60}")))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Informe o número de série da Lexmark para validar o equipamento na coleta.");
+  }
   void admin(HttpServletRequest r){Security.require(Security.actor(r).admin(),"Apenas administrador.");}
   void log(HttpServletRequest r,String id,String action,Object before,Object after){
     db.exec("INSERT INTO printer_change(id,printer_id,action,before_value,after_value,changed_at,actor_id) VALUES (?,?,?,?,?,?,?)",UUID.randomUUID(),id,action,Objects.toString(before,null),Objects.toString(after,null),OffsetDateTime.now(),Security.actor(r).id());
@@ -38,7 +50,10 @@ class PrinterReports {
   @PostMapping("/printers") @Transactional
   Map<String,String> create(@Valid @RequestBody PrinterInput input,HttpServletRequest r){
     admin(r);String id=UUID.randomUUID().toString();
-    db.exec("INSERT INTO printer(id,label,serial,supported) VALUES(?,?,?,FALSE)",id,input.label().strip(),ActivationController.optional(input.serial()));
+    String ip=printerIp(input.ip()),serial=ActivationController.optional(input.serial());
+    boolean supported=input.profile()==Profile.LEXMARK_MX511DE;
+    checkSerial(supported,serial);
+    db.exec("INSERT INTO printer(id,label,serial,supported,ip) VALUES(?,?,?,?,?)",id,input.label().strip(),serial,supported,ip);
     log(r,id,"PRINTER_CREATED",null,input.label().strip());return Map.of("id",id);
   }
   @PutMapping("/printers/{id}") @Transactional
@@ -46,9 +61,19 @@ class PrinterReports {
     admin(r);var p=db.one("SELECT * FROM printer WHERE id=? AND removed_at IS NULL FOR UPDATE",id);
     String label=input.label().strip(),serial=ActivationController.optional(input.serial());
     Security.require(!Boolean.TRUE.equals(p.get("supported"))||Objects.equals(serial,p.get("serial")),"A série identifica o equipamento homologado.");
+    String ip=input.ip()==null?(String)p.get("ip"):printerIp(input.ip());
+    boolean previousSupported=Boolean.TRUE.equals(p.get("supported"));
+    boolean supported=previousSupported || input.profile()==Profile.LEXMARK_MX511DE;
+    checkSerial(supported,serial);
+    if(supported && ip==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Informe o IP da impressora.");
+    if(supported!=previousSupported)log(r,id,"profile","INVENTORY","LEXMARK_MX511DE");
+    if(!Objects.equals(ip,p.get("ip"))){
+      log(r,id,"ip",p.get("ip"),ip);
+      db.exec("UPDATE printer_job SET status='CANCELLED' WHERE printer_id=? AND status='WAITING'",id);
+    }
     if(!Objects.equals(p.get("label"),label))log(r,id,"label",p.get("label"),label);
     if(!Objects.equals(p.get("serial"),serial))log(r,id,"serial",p.get("serial"),serial);
-    db.exec("UPDATE printer SET label=?,serial=? WHERE id=?",label,serial,id);
+    db.exec("UPDATE printer SET label=?,serial=?,ip=?,supported=? WHERE id=?",label,serial,ip,supported,id);
   }
   @DeleteMapping("/printers/{id}") @Transactional
   void remove(@PathVariable String id,HttpServletRequest r){
@@ -79,8 +104,8 @@ class PrinterReports {
     return Map.of("batch",batch);
   }
   @GetMapping("/desktop/printer-jobs")
-  List<Map<String,Object>> pending(HttpServletRequest r){
-    return db.list("SELECT j.id,p.serial FROM printer_job j JOIN printer p ON p.id=j.printer_id AND p.collector=j.collector WHERE j.collector=? AND j.status='WAITING' AND j.requested_at>=? ORDER BY j.requested_at LIMIT 1",Security.actor(r).id(),OffsetDateTime.now().minusMinutes(15));
+  List<Map<String,Object>> pending(HttpServletRequest r,@RequestParam(defaultValue="false") boolean configuredIp){
+    return db.list("SELECT j.id,p.serial,p.ip FROM printer_job j JOIN printer p ON p.id=j.printer_id AND p.collector=j.collector WHERE j.collector=? AND j.status='WAITING' AND j.requested_at>=? AND p.ip IS NOT NULL AND (? OR (p.ip='192.168.30.200' AND p.serial='701533HH09191')) ORDER BY j.requested_at LIMIT 1",Security.actor(r).id(),OffsetDateTime.now().minusMinutes(15),configuredIp);
   }
   @PostMapping("/desktop/printer-jobs/{id}")
   void finish(HttpServletRequest r,@PathVariable UUID id) throws IOException{

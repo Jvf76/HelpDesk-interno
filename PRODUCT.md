@@ -49,6 +49,12 @@ O sucesso depende de permitir suporte com consentimento explícito, mostrar o es
 - Não implementar autoaceite nem contornar consentimento local ou nativo do motor.
 - **Decisão confirmada:** haverá um único aceite. Ao clicar em “Aceitar”, o colaborador autoriza, exclusivamente durante aquela sessão, visualização da tela, controle de teclado e mouse, uso da área de transferência e transferência de arquivos. Não haverá modalidade separada de somente visualização. Ausência de aceite não autoriza acesso; expiração não equivale a consentimento.
 
+### Atendimento em janelas administrativas do Windows
+
+O técnico autorizado deve conseguir trabalhar em aplicativos elevados durante um atendimento consentido. O consentimento inicial deve informar essa possibilidade. O Windows aplica sua política de elevação e solicita a aprovação ou as credenciais administrativas exigidas para a operação.
+
+Critério de homologação em dois PCs Windows: a TI abre um aplicativo como administrador durante a sessão, o Windows autoriza a elevação e o técnico consegue operar a janela elevada. Também é preciso verificar a recusa do UAC e o encerramento local durante o atendimento. Este requisito está pendente de implementação e homologação.
+
 ### Sessão ativa e encerramento
 
 - O atendimento ativo pode continuar enquanto o login que o iniciou estiver válido, houver comunicação e o consentimento permanecer vigente. O atendimento não possui um limite próprio de duração.
@@ -66,6 +72,8 @@ O sucesso depende de permitir suporte com consentimento explícito, mostrar o es
 - O monitoramento não coleta conteúdo de arquivos, teclas digitadas, histórico de navegação ou capturas fora de sessão autorizada. A transferência explicitamente autorizada durante uma sessão não constitui coleta de conteúdo para monitoramento.
 - Tokens, senhas, credenciais e outros segredos não podem aparecer em logs nem ser expostos na interface. Os campos necessários para informar senha e token devem permitir entrada protegida, sem reexibir valores armazenados ou divulgá-los em diagnósticos.
 - Preservar cadastros, códigos públicos e credenciais dos computadores durante atualizações.
+- O receptor Windows reúne ativação ou código local, verificação de atualizações e desinstalação em uma janela escura. O usuário consulta o canal interno e escolhe baixar a versão oferecida. A instalação exige o assistente e a autorização normal do Windows.
+- O histórico é consultado no painel. O consentimento local, a indicação de sessão ativa e o encerramento imediato continuam disponíveis no computador acessado.
 
 ### Evidência e entrega
 

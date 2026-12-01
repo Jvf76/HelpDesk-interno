@@ -150,6 +150,7 @@ class CriticalFlowsTest {
     var pending=result(mvc.perform(get("/api/desktop/printer-jobs")
         .header("Authorization","Bearer test-agent-identity").header("X-Uai-Device",device)).andExpect(status().isOk()));
     assertEquals(1,pending.size());
+    assertEquals("192.168.30.200",pending.get(0).get("ip").asText());
     String upload="/api/desktop/printer-jobs/"+pending.get(0).get("id").asText();
     byte[] pdf="%PDF-1.4 test fixture".getBytes();
     mvc.perform(post(upload).header("Authorization","Bearer test-agent-identity")
@@ -161,6 +162,24 @@ class CriticalFlowsTest {
       assertArrayEquals(pdf,zip.readAllBytes());
       assertNull(zip.getNextEntry());
     }
+  }
+
+  @Test @org.springframework.transaction.annotation.Transactional
+  void registeredLexmarkUsesConfiguredAddressOnlyWithCapableCollector() throws Exception {
+    var input=new HashMap<String,String>(Map.of("label","Lexmark loja","serial","SERIE-TESTE","profile","LEXMARK_MX511DE","ip","127.0.0.1"));
+    mvc.perform(req("POST","/api/printers",adminAccount,input)).andExpect(status().isBadRequest());
+    input.put("ip","192.168.12.200");
+    String id=result(mvc.perform(req("POST","/api/printers",adminAccount,input)).andExpect(status().isOk())).get("id").asText();
+    mvc.perform(req("PUT","/api/printers/"+id+"/collector",adminAccount,Map.of("collector",device))).andExpect(status().isOk());
+    mvc.perform(req("POST","/api/printers/batches",adminAccount,null)).andExpect(status().isOk());
+    String route="/api/desktop/printer-jobs";
+    mvc.perform(get(route).header("Authorization","Bearer test-agent-identity").header("X-Uai-Device",device)).andExpect(jsonPath("$").isEmpty());
+    mvc.perform(get(route).param("configuredIp","true").header("Authorization","Bearer test-agent-identity").header("X-Uai-Device",device))
+        .andExpect(jsonPath("$[0].ip").value(input.get("ip"))).andExpect(jsonPath("$[0].serial").value(input.get("serial")));
+    input.put("ip","192.168.12.205");
+    mvc.perform(req("PUT","/api/printers/"+id,adminAccount,input)).andExpect(status().isOk());
+    mvc.perform(get(route).param("configuredIp","true").header("Authorization","Bearer test-agent-identity").header("X-Uai-Device",device))
+        .andExpect(jsonPath("$").isEmpty());
   }
 
   UUID request(Account a, String mode) {
@@ -1029,7 +1048,7 @@ class CriticalFlowsTest {
 
   @Test @org.springframework.transaction.annotation.Transactional
   void printerHistorySurvivesRemoval() throws Exception {
-    String id=result(mvc.perform(req("POST","/api/printers",adminAccount,Map.of("label","Filial","serial","LAB"))).andExpect(status().isOk())).get("id").asText();
+    String id=result(mvc.perform(req("POST","/api/printers",adminAccount,Map.of("label","Filial","serial","LAB","ip","192.168.1.30"))).andExpect(status().isOk())).get("id").asText();
     mvc.perform(req("PUT","/api/printers/"+id,adminAccount,Map.of("label","Filial B","serial","LAB"))).andExpect(status().isOk());
     mvc.perform(req("DELETE","/api/printers/"+id,adminAccount,null)).andExpect(status().isOk());
     mvc.perform(req("GET","/api/equipment-history/printers/removed",adminAccount,null)).andExpect(jsonPath("$[0].id").value(id));

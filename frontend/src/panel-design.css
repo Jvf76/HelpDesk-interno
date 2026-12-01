@@ -241,3 +241,40 @@
 .password-reset-dialog .equipment-audit-body { padding-block:12px; }
 .password-reset-dialog label { display:grid; gap:6px; color:var(--dash-text); }
 .password-reset-dialog input { width:100%; min-width:0; font-family:monospace; }
+
+.monitor.uai-panel-design .printer-panel { padding:clamp(16px,2vw,28px); }
+.printer-toolbar { display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin-block:16px; }
+.printer-toolbar > .mon-actions { margin:0; }
+.printer-panel .equipment-audit-actions { gap:12px; }
+.printer-panel .equipment-audit-actions > button { min-height:44px; }
+.monitor.uai-panel-design .printer-panel button.printer-remove { color:#a51d35; border-color:#c88490; }
+.monitor.uai-panel-design[data-theme=dark] .printer-panel button.printer-remove { color:#ffacb8; border-color:#a36674; }
+.printer-field { display:none; }
+@media(max-width:900px){
+ .monitor.uai-panel-design .printer-panel .mon-table table { min-width:0; }
+ .printer-panel .mon-table :is(table,tbody,tr,td) { display:block; }
+ .printer-panel thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .printer-panel .mon-table tr { padding:16px; }
+ .printer-panel tr+tr { border-top:1px solid var(--dash-line); }
+ .monitor.uai-panel-design .printer-panel .mon-table td { padding:0; border:0; white-space:normal; overflow-wrap:anywhere; }
+ .monitor.uai-panel-design .printer-panel .mon-table td+td { margin-top:12px; }
+ .printer-field { display:block; color:var(--dash-muted); font-size:13px; }
+ .printer-panel select { max-width:100%; }
+ .monitor.uai-panel-design .printer-panel .mon-actions button { white-space:normal; }
+}
+
+.printer-collector-select { position:relative; display:inline-block; max-width:100%; vertical-align:middle; }
+.monitor.uai-panel-design .printer-collector-select select {
+ appearance:none; width:100%; padding-inline-end:42px; text-overflow:ellipsis;
+}
+.printer-collector-select > svg {
+ position:absolute; inset-inline-end:14px; top:50%; transform:translateY(-50%);
+ pointer-events:none; color:var(--dash-text);
+}
+.printer-collector-select select:disabled + svg { opacity:.55; }
+
+.printer-editor form { overflow:auto; }
+.printer-editor .equipment-audit-body { display:grid; gap:14px; padding-block:18px; }
+.printer-editor label { display:grid; gap:6px; color:var(--dash-text); }
+.printer-editor input { min-width:0; width:100%; }
+.printer-editor footer { justify-content:flex-end; flex-wrap:wrap; }

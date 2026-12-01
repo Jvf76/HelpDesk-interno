@@ -1,0 +1,2 @@
+ALTER TABLE printer ADD COLUMN ip VARCHAR(15);
+UPDATE printer SET ip='192.168.30.200' WHERE id='lexmark-lab' AND serial='701533HH09191';

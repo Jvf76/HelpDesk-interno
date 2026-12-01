@@ -10,7 +10,7 @@ const actions:Record<string,string>={
  DEVICE_CREATED:"Computador cadastrado",DEVICE_ACTIVATED:"Computador cadastrado por ativação",DEVICE_REACTIVATED:"Computador reativado",
  DEVICE_REMOVED:"Computador removido",DEVICE_REVOKED:"Credencial revogada",DEVICE_RECOVERY_ISSUED:"Recuperação solicitada",
  DEVICE_UNREGISTERED_LOCALLY:"Cadastro desativado no computador",PERMISSION_GRANTED:"Permissão concedida",PERMISSION_REVOKED:"Permissão revogada",
- PRINTER_CREATED:"Impressora cadastrada",PRINTER_REMOVED:"Impressora removida",collector:"Coletor alterado",label:"Nome da impressora",serial:"Número de série",
+ PRINTER_CREATED:"Impressora cadastrada",PRINTER_REMOVED:"Impressora removida",ip:"IP da impressora",profile:"Modelo para coleta",collector:"Coletor alterado",label:"Nome da impressora",serial:"Número de série",
  friendly_name:"Nome do computador",store_name:"Loja",responsible:"Colaborador",city:"Cidade",department:"Setor",notes:"Observações",owner_id:"Responsável"
 };
 
