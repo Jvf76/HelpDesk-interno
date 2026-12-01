@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';import fs from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true});let checks=0;
 try{for(const role of ['ADMIN','LEITURA']){
- const page=await browser.newPage({viewport:{width:1200,height:832}});const calls=[];const browserErrors=[];page.on('pageerror',e=>browserErrors.push(e.message));const directory=[];let responsible='Pessoa TESTE';let sessionPhase='PENDING',launches=0,releaseLaunch;
+ const page=await browser.newPage({viewport:{width:1200,height:832}});const calls=[];const browserErrors=[];page.on('pageerror',e=>browserErrors.push(e.message));const directory=[];let responsible='Pessoa TESTE';let sessionPhase='PENDING',nativeConsent=false,launches=0,releaseLaunch;
  const device={id:'11111111-1111-4111-8111-111111111111',public_code:'TEST00000001',name:'WINDOWS-TESTE',friendly_name:'Computador TESTE',responsible,city:'Cidade TESTE',department:'LAB',os:'Windows TESTE',online:true,revoked:false,state:'ONLINE',alerts:[],last_seen:new Date().toISOString(),cpu_pct:30,memory_pct:40,disk_free_pct:50,app_version:'teste',agent_version:'teste'};
  await page.route('**/*',async route=>{const url=new URL(route.request().url());assert.equal(url.origin,'https://support.test');
   if(url.pathname==='/remote-viewer/index.html'){await route.fulfill({contentType:'text/html',body:'<html><body><button id="stop">Encerrar sessão</button><script>document.querySelector("button").onclick=()=>parent.postMessage({uaiViewer:true,kind:"stop"},location.origin)</script></body></html>'});return;}
@@ -27,7 +27,7 @@ try{for(const role of ['ADMIN','LEITURA']){
   else if(url.pathname==='/api/connections'&&method==='POST'){assert.equal(role,'ADMIN');assert.deepEqual(route.request().postDataJSON(),{code:device.public_code,mode:'CONTROL'});body={id:'e27d74a7-cf0d-4c8f-b42a-dc13779242c4',status:'PENDING',mode:'CONTROL'};}
   else if(url.pathname==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4/stop')body={id:'e27d74a7-cf0d-4c8f-b42a-dc13779242c4',status:'ENDED',ended_at:new Date().toISOString()};
   else if(url.pathname==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4/launch'){launches++;assert.equal(sessionPhase,'CONSENTED');sessionPhase='READY';if(launches===2)await new Promise(resolve=>releaseLaunch=resolve);body={authCookie:'fixture-only',viewOnly:false,expiresAt:Date.now()+60000};}
-  else if(url.pathname==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4')body={id:'e27d74a7-cf0d-4c8f-b42a-dc13779242c4',status:sessionPhase,mode:'CONTROL'};
+  else if(url.pathname==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4')body={id:'e27d74a7-cf0d-4c8f-b42a-dc13779242c4',status:sessionPhase,mode:'CONTROL',engine_consent_at:nativeConsent?'2026-01-20T14:00:01Z':null,started_at:sessionPhase==='ACTIVE'?'2026-01-20T14:00:02Z':null};
   else if(url.pathname==='/api/users'&&method==='POST'){
    assert.equal(role,'ADMIN');const u=route.request().postDataJSON();assert.equal(u.role,'LEITURA');
    directory.push({id:'fixture',name:u.name,login:u.login,role:u.role,active:true});body={id:'fixture'};
@@ -159,9 +159,12 @@ try{for(const role of ['ADMIN','LEITURA']){
  assert.equal(await card.getByRole('button',{name:'Conectar',exact:true}).count(),0);
  await card.getByText('Aguardando consentimento no computador acessado',{exact:true}).waitFor();
  assert.equal(launches,0);sessionPhase='CONSENTED';
- await page.getByTitle('Atendimento remoto').waitFor();assert.equal(launches,1);
+ await page.getByTitle('Atendimento remoto').waitFor({state:'attached'});assert.equal(launches,1);
+ assert.equal(await page.getByTitle('Atendimento remoto').isVisible(),false);
+ await card.getByRole('button',{name:'Cancelar solicitação'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Abrir visualizador',exact:true}).count(),0);
- sessionPhase='ACTIVE';await page.waitForTimeout(2200);assert.equal(launches,1);
+ sessionPhase='ACTIVE';await page.waitForTimeout(2200);assert.equal(await page.getByTitle('Atendimento remoto').isVisible(),false);
+ nativeConsent=true;await page.getByTitle('Atendimento remoto').waitFor();assert.equal(launches,1);
  assert.equal(await page.getByTitle('Atendimento remoto').count(),1);
  assert.equal(calls.filter(x=>x==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4/stop').length,0);
  await page.frameLocator('iframe[title="Atendimento remoto"]').getByRole('button',{name:'Encerrar sessão'}).click();
@@ -174,7 +177,7 @@ try{for(const role of ['ADMIN','LEITURA']){
  sessionPhase='CONSENTED';await page.getByRole('button',{name:'Conectar',exact:true}).click();
  await page.waitForTimeout(2500);
  assert.equal(launches,2);assert(releaseLaunch);
- await card.getByRole('button',{name:'Encerrar acesso',exact:true}).click();releaseLaunch();
+ await card.getByRole('button',{name:'Cancelar solicitação',exact:true}).click();releaseLaunch();
  await page.waitForTimeout(200);assert.equal(await page.getByTitle('Atendimento remoto').count(),0);
  await card.getByRole('button',{name:'Fechar atendimento'}).click();checks+=3;
  const actionButtons=page.locator('.equipment-audit-actions button');
