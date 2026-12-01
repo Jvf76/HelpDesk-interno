@@ -152,7 +152,12 @@ test('renderer confirmation alone cannot authorize input and privacy remains man
  f.event(31);assert.equal(engine.data(f.viewer,key),true);f.event(32);assert.equal(engine.data(f.viewer,key),false);
 });
 test('generic console clear cannot grant consent; VIEW input stays blocked after render',()=>{
- const f=fixture(true);engine.data(f.agent,JSON.stringify({ctrlChannel:'102938',type:'console',msgid:0}));
+ const f=fixture(true);
+ engine.data(f.viewer,'2');
+ engine.data(f.agent,JSON.stringify({ctrlChannel:'102938',type:'console',msgid:1}));
+ engine.data(f.agent,JSON.stringify({ctrlChannel:'102938',type:'console',msgid:0}));
+ assert.equal(f.status().state,'AWAITING_CONSENT');
+ assert.equal(engine.data(f.viewer,key),false);
  assert.equal(f.status().consentAt,null);f.event(30);f.event(31);engine.data(f.agent,tile);engine.data(f.viewer,JSON.stringify({type:'uai-rendered'}));
  assert.equal(engine.data(f.viewer,key),false);assert.equal(engine.data(f.viewer,Buffer.from([0,2,0,10,0,0,0,0,0,0])),false);
  assert.equal(engine.data(f.viewer,JSON.stringify({type:'clipboard',data:'never-forward'})),false);

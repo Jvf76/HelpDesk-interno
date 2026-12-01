@@ -163,7 +163,7 @@ function data(obj,packet){
     if(msg.type==='metadata'&&Object.hasOwn(msg,'uaiActiveUntil'))return false;
     if(msg.ctrlChannel=='102938'&&msg.type==='console'){
       if(msg.msgid===1){if(s.state==='CONNECTING')transition(s,'AWAITING_CONSENT');s.nativeConsentRequested=true;}
-      if(msg.msgid===0&&s.nativeConsentRequested&&s.protocolRequested)nativeAccepted(s);
+      // A console clear only dismisses status text. The correlated native acceptance event authorizes access.
       if(msg.msgid===2){finish(s,'REJECTED');return false;}
     }
     return ['console','rtt','ping','pong','metadata'].includes(msg.type);
