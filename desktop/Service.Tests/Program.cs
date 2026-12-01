@@ -7,6 +7,11 @@ Check(!lease.CanAccept(42,0,id),"no presenter cannot consent");lease.Pulse(42,10
 Check(lease.CanAccept(42,101,id),"specific display acknowledged");Check(!lease.CanAccept(43,101,id),"another process cannot consent");Check(!lease.CanAccept(42,101,Guid.NewGuid()),"another request cannot consent");Check(!lease.CanAccept(42,5100,id),"frozen UI lease expires");lease.Pulse(42,200,false,id);Check(!lease.Live(42,201),"locked session stops access");
 foreach(var c in new[]{new LocalCommand("shell"),new("credentials"),new("activate",Token:new string('x',101)),new("consent",RequestId:id,Decision:"auto"),new("status",Token:"secret")})Check(!ServiceProtocol.Allowed(c),"invalid IPC rejected");
 foreach(var c in new[]{new LocalCommand("activate",Token:"once"),new("consent",RequestId:id,Decision:"reject"),new("pulse",RequestId:id,Indicator:true),new("stop"),new("history")})Check(ServiceProtocol.Allowed(c),"allowed IPC");
+foreach(var action in new[]{"update-download","update-progress"}){
+ Check(ServiceProtocol.Allowed(new(action)),"authenticated update operation");
+ Check(!ServiceProtocol.Allowed(new(action,Decision:"accept")),"downloading cannot authorize installation");
+ Check(!ServiceProtocol.Allowed(new(action,Token:"unexpected")),"update operation accepts no alternate source");
+}
 using var stream=new MemoryStream();await ServiceProtocol.Write(stream,new LocalCommand("status"),default);stream.Position=0;Check((await ServiceProtocol.Read<LocalCommand>(stream,default)).Action=="status","bounded frame roundtrip");
 foreach(int n in new[]{-1,0,ServiceProtocol.Maximum+1,int.MaxValue}){byte[] prefix=new byte[4];BinaryPrimitives.WriteInt32LittleEndian(prefix,n);try{await ServiceProtocol.Read<LocalCommand>(new MemoryStream(prefix),default);throw new Exception("accepted invalid frame");}catch(InvalidDataException){count++;}}
 var schedule=new MonitoringSchedule();var now=DateTimeOffset.UtcNow;for(int i=0;i<100;i++){schedule.Failure(now,.1);Check(schedule.NextPresence>now&&schedule.NextPresence<=now.AddSeconds(330.001),"bounded retry, no busy loop");now=schedule.NextPresence;}schedule.Success(now,true,0);Check(!schedule.MetricsDue(now.AddSeconds(59)),"no metric queue replay");Check(schedule.MetricsDue(now.AddSeconds(60)),"next fresh metric only");

@@ -88,6 +88,10 @@ sealed class ServiceRuntime:IDisposable {
    lock(motorLock){lease.Pulse(pid,Environment.TickCount64,command.Unlocked,command.Indicator?command.RequestId:null);if(!command.Unlocked)StopMotor("DESKTOP_LOCKED");}
    result=Snapshot();
   }else if(command.Action=="status")result=Snapshot();
+  else if(command.Action=="update-download"){
+   _=AutomaticUpdates.RequestDownload(ct);
+   result=Reply(202,new{});
+  }else if(command.Action=="update-progress")result=Reply(200,new{state=AutomaticUpdates.DownloadState});
   else if(command.Action=="update-offer"){
    var offer=AutomaticUpdates.Prompt();
    result=offer==null?Reply(204,new{}):Reply(200,offer);

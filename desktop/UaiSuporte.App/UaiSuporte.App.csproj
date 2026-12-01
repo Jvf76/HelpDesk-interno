@@ -4,7 +4,7 @@
   <UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting>
   <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-  <AssemblyName>UaiSuporte</AssemblyName><Version>0.8.8</Version>
+  <AssemblyName>UaiSuporte</AssemblyName><Version>0.8.9</Version>
   <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>app.ico</ApplicationIcon>
  </PropertyGroup>
  <ItemGroup>
@@ -14,6 +14,8 @@
     <ProjectReference Include="../UaiSuporte.Receiving/UaiSuporte.Receiving.csproj" />
   <EmbeddedResource Include="../../frontend/dist/**/*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
   <EmbeddedResource Include="Viewer/**/*" LogicalName="viewer/%(RecursiveDir)%(Filename)%(Extension)" />
+  <Compile Include="../UaiSuporte.Service/ReleaseOffer.cs" Link="ReleaseOffer.cs"/>
+  <EmbeddedResource Include="../UaiSuporte.Service/windows-lab-public.pem" LogicalName="windows-lab-public.pem"/>
   <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
  </ItemGroup>
  <!-- The SDK adds WPF as well as WinForms; this application only uses WinForms. -->

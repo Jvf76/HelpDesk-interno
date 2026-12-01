@@ -4,7 +4,9 @@ A partir da versão 0.8.8, o serviço procura uma versão mais recente ao inicia
 
 O serviço confere a assinatura ECDSA do manifesto com a chave pública incorporada, o canal, a versão, o tamanho e o SHA-256 do pacote. O download pode ocorrer durante o uso. O aplicativo da bandeja apresenta a versão e a descrição assinada, com as opções de autorizar ou ignorar essa versão. Somente após autorização, a instalação ocorre na próxima inicialização do serviço, antes de disponibilizar o receptor para atendimento. O atualizador não solicita reinicialização do Windows. O instalador utiliza o fluxo de atualização que preserva o cadastro. Falhas de consulta são registradas como `UPDATE_CHECK_FAILED`. Um download validado gera `UPDATE_READY_FOR_STARTUP`.
 
-A versão 0.8.7 utiliza um canal anterior que instala pacotes preparados sem apresentar uma escolha. Para introduzir o aviso com segurança, distribua a 0.8.8 manualmente aos computadores dessa versão e mantenha o manifesto anterior apontando para 0.8.7.
+Na versão 0.8.9, clique com o botão direito no ícone junto ao relógio e selecione **Procurar atualização**. A consulta verifica a versão assinada imediatamente. Quando houver uma versão mais recente, o aviso apresenta a descrição e oferece o download. A instalação segue a autorização local e a consulta automática continua ativa.
+
+O canal legado da 0.8.7 foi autorizado a distribuir exclusivamente a 0.8.8 nesta transição. Publique versões posteriores no canal com escolha local.
 
 ## Publicar uma versão posterior
 

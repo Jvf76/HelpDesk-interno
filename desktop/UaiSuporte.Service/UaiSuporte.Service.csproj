@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
- <PropertyGroup><Version>0.8.8</Version><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><EnableWindowsTargeting>true</EnableWindowsTargeting><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+ <PropertyGroup><Version>0.8.9</Version><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><EnableWindowsTargeting>true</EnableWindowsTargeting><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
  <ItemGroup><ProjectReference Include="../UaiSuporte.Printers/UaiSuporte.Printers.csproj"/><ProjectReference Include="../UaiSuporte.Receiving/UaiSuporte.Receiving.csproj"/><PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0"/></ItemGroup>
  <ItemGroup><EmbeddedResource Include="windows-lab-public.pem" LogicalName="windows-lab-public.pem"/></ItemGroup>
 </Project>

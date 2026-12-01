@@ -10,7 +10,7 @@ public static class ServiceProtocol {
  public static bool Allowed(LocalCommand c)=> (c.Action=="update-choice"||c.UpdateId==null)&&(c.Action=="native-dialog"||c.DialogPid==null)&&c.Action switch {
   "update-choice"=>c.UpdateId is {Length:<=100}&&c.Token==null&&c.RequestId==null&&c.Decision is "accept" or "decline",
   "native-dialog"=>c.Token==null&&c.RequestId.HasValue&&c.Decision==null&&c.DialogPid is >0,
-  "update-offer" or "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
+  "update-download" or "update-progress" or "update-offer" or "status" or "history" or "identity" or "stop"=>c.Token==null&&c.RequestId==null&&c.Decision==null,
   "pulse"=>c.Token==null&&c.Decision==null,
   "activate"=>c.Token is {Length:<=100}&&c.RequestId==null&&c.Decision==null,
   "consent"=>c.Token==null&&c.RequestId.HasValue&&c.Decision is "accept" or "accept-view" or "reject",

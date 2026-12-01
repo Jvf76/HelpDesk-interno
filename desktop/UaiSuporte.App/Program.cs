@@ -70,6 +70,8 @@ sealed class SupportWindow : Form
         var trayState=menu.Items.Add("Conectando");trayState.Enabled=false;
         menu.Opening+=(_,_)=>trayState.Text=receiver.ConnectionState;
         menu.Items.Add("Impressoras • teste LAB",null,(_,_)=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!,"--printer-lab"){UseShellExecute=true}));
+        var search = menu.Items.Add("Procurar atualização");
+        search.Click += async (_,_) => await SearchForUpdate(search);
         menu.Items.Add("Ver versão",null,(_,_)=>MessageBox.Show(this,"Uai Suporte "+Assembly.GetExecutingAssembly().GetName().Version,"Uai Suporte"));
         menu.Items.Add("Sair da interface",null,(_,_)=>{if(receiver.SessionActive&&MessageBox.Show(this,"O atendimento será encerrado. O monitoramento continuará pelo serviço. Sair da interface?","Uai Suporte",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;exitRequested=true;Close();});
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowMain();
@@ -93,6 +95,51 @@ sealed class SupportWindow : Form
         Shown+=async (_,_)=>{if(background)Background();await receiver.Initialize();if(receiver.Registered&&background)Background();else{ShowMain();}};
         FormClosed+=(_,_)=>{closing=true;updatePrompt?.Close();updateTimer.Dispose();receivingMonitor.Dispose();tray.Visible=false;tray.Dispose();view.Dispose();};
     }
+    async Task SearchForUpdate(ToolStripItem item)
+    {
+        const string title = "Atualizações do Uai Suporte";
+        item.Enabled = false;
+        item.Text = "Procurando atualização…";
+        try {
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
+                Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4096 };
+            var manifest = await http.GetByteArrayAsync("https://suporte.internal/lab/update-choice-win-x64.json", registrationCancel.Token);
+            using var key = System.Security.Cryptography.ECDsa.Create();
+            using var reader = new StreamReader(typeof(SupportWindow).Assembly.GetManifestResourceStream("windows-lab-public.pem")!);
+            key.ImportFromPem(reader.ReadToEnd());
+            var offer = UaiSuporte.Service.ReleaseOffer.Verify(manifest, key);
+            var current = typeof(SupportWindow).Assembly.GetName().Version!;
+            if (closing) return;
+            if (offer.Version <= current) {
+                MessageBox.Show($"O Uai Suporte {current.ToString(3)} está atualizado.", title);
+                return;
+            }
+            var choice = MessageBox.Show($"Versão {offer.Version} disponível.\n\n{offer.Notes}\n\nDeseja baixar ou verificar o pacote agora?",
+                title, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2);
+            if (choice != DialogResult.Yes || closing) return;
+            var started = await UaiSuporte.Agent.LocalChannel.Send(new("update-download"), registrationCancel.Token);
+            if (started.Status != 202) throw new IOException();
+            item.Text = "Verificando o pacote…";
+            while (!closing) {
+                await Task.Delay(2000, registrationCancel.Token);
+                var progress = await UaiSuporte.Agent.LocalChannel.Send(new("update-progress"), registrationCancel.Token);
+                if (progress.Status != 200) throw new IOException();
+                using var document = JsonDocument.Parse(progress.Body);
+                var state = document.RootElement.GetProperty("state").GetString();
+                if (state == "checking") continue;
+                if (state == "current") { MessageBox.Show("O aplicativo está atualizado.", title); return; }
+                if (state != "ready") throw new IOException();
+                tray.ShowBalloonTip(5000,title,"Pacote de atualização pronto. A escolha de instalação é feita no aviso do aplicativo.",ToolTipIcon.Info);
+                await CheckForUpdatePrompt();
+                return;
+            }
+        } catch (Exception) {
+            if (!closing) MessageBox.Show("Não foi possível concluir a consulta ou o download. Confira a conexão com a rede da Uai e tente novamente.", title);
+        } finally {
+            if (!closing) { item.Text = "Procurar atualização"; item.Enabled = true; }
+        }
+    }
+
     async Task CheckForUpdatePrompt()
     {
         if (closing || checkingUpdate || updatePrompt != null || receiver.CanStopLocal) return;

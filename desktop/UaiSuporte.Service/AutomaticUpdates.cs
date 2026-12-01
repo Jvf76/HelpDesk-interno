@@ -56,24 +56,49 @@ internal static class AutomaticUpdates
 
     private static string Package(ReleaseOffer offer) => Path.Combine(Cache, $"upgrade-{offer.Version}.exe");
 
+    private static readonly object DownloadLock = new();
+    private static Task download = Task.CompletedTask;
+    private static volatile string downloadState = "idle";
+    internal static string DownloadState => downloadState;
+
+    internal static Task RequestDownload(CancellationToken stop)
+    {
+        lock (DownloadLock) {
+            if (download.IsCompleted) {
+                downloadState = "checking";
+                download = Download(stop);
+            }
+            return download;
+        }
+    }
+
+    private static async Task Download(CancellationToken stop)
+    {
+        try {
+            downloadState = await Stage(stop) ? "ready" : "current";
+        } catch (Exception) when (!stop.IsCancellationRequested) {
+            downloadState = "failed";
+            ServiceRuntime.Log("UPDATE_CHECK_FAILED");
+        }
+    }
+
     internal static async Task StageLoop(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested) {
-            try { await Stage(stop); }
-            catch (Exception) when (!stop.IsCancellationRequested) { ServiceRuntime.Log("UPDATE_CHECK_FAILED"); }
+            await RequestDownload(stop);
             await Task.Delay(TimeSpan.FromHours(6), stop);
         }
     }
 
-    private static async Task Stage(CancellationToken stop)
+    private static async Task<bool> Stage(CancellationToken stop)
     {
         var metadata = await Client.GetByteArrayAsync("update-choice-win-x64.json", stop);
         var offer = Verify(metadata);
-        if (offer.Version <= Installed) return;
+        if (offer.Version <= Installed) return false;
         DeviceStore.SecureDirectory(Cache);
         string package = Package(offer);
         if (File.Exists(Ready) && File.Exists(package) &&
-            (await File.ReadAllBytesAsync(Ready,stop)).SequenceEqual(metadata)) return;
+            (await File.ReadAllBytesAsync(Ready,stop)).SequenceEqual(metadata)) return true;
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromMinutes(30));
@@ -100,6 +125,7 @@ internal static class AutomaticUpdates
             await File.WriteAllBytesAsync(Ready + ".tmp", metadata, ct);
             File.Move(Ready + ".tmp", Ready, true);
             ServiceRuntime.Log("UPDATE_READY_FOR_STARTUP");
+            return true;
         } finally { File.Delete(partial); }
     }
 
