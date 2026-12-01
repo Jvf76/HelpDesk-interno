@@ -15,10 +15,16 @@ function sessionMessage(s:RemoteSession){
  };
  return states[s.phase||s.status]||s.safe_message||(s.ended_at?"Encerrada · "+s.result:s.status==="PENDING"?"Aguardando consentimento no computador acessado":s.status==="CONSENTED"?"Consentimento Uai recebido; aguardando o motor":s.status);
 }
-export function WebSession({code,csrf,onClose}:{code:string;csrf:string;onClose:()=>void}){
+type SessionProps = {code:string;csrf:string;onClose:()=>void};
+export function WebSession(props:SessionProps){
+ const [attempt,setAttempt]=useState(0);
+ return <SessionAttempt key={props.code+"-"+attempt} {...props} onRequestAgain={()=>setAttempt(value=>value+1)}/>;
+}
+function SessionAttempt({code,csrf,onClose,onRequestAgain}:SessionProps & {onRequestAgain:()=>void}){
  const [diagnosticNotice,setDiagnosticNotice]=useState("");
  const [session,setSession]=useState<RemoteSession|null>(null),[bootstrap,setBootstrap]=useState<Record<string,unknown>|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const viewerActive=useRef(false);
+ const ended=useRef(false);
  const [retrying,setRetrying]=useState(false);
  const frame=useRef<HTMLIFrameElement>(null),id=useRef<string|null>(null),launching=useRef(false),stopped=useRef(false),created=useRef(false);
  useEffect(()=>{
@@ -32,8 +38,9 @@ export function WebSession({code,csrf,onClose}:{code:string;csrf:string;onClose:
   },0);
   return()=>clearTimeout(timer);
  },[code]);
- async function stop(origin="USER_STOP"){recordSessionDiagnostic(id.current,origin);stopped.current=true;setBootstrap(null);if(id.current)try{setSession(await api<RemoteSession>("/sessions/"+id.current+"/stop","POST",{}));}catch{setError("Visualizador fechado. A confirmação do encerramento no servidor está pendente.");}}
- useEffect(()=>()=>{recordSessionDiagnostic(id.current,"COMPONENT_CLOSED");stopped.current=true;if(id.current)void fetch("/api/sessions/"+id.current+"/stop",{method:"POST",credentials:"same-origin",keepalive:true,headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:"{}"}).catch(()=>{});},[csrf]);
+ useEffect(()=>{ended.current=Boolean(session?.ended_at);},[session?.ended_at]);
+ async function stop(origin="USER_STOP"){if(ended.current)return;recordSessionDiagnostic(id.current,origin);stopped.current=true;setBootstrap(null);if(id.current)try{setSession(await api<RemoteSession>("/sessions/"+id.current+"/stop","POST",{}));}catch{setError("Visualizador fechado. A confirmação do encerramento no servidor está pendente.");}}
+ useEffect(()=>()=>{recordSessionDiagnostic(id.current,"COMPONENT_CLOSED");stopped.current=true;if(id.current&&!ended.current)void fetch("/api/sessions/"+id.current+"/stop",{method:"POST",credentials:"same-origin",keepalive:true,headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:"{}"}).catch(()=>{});},[csrf]);
  useEffect(()=>{
   if(!session||session.ended_at)return;
   const sessionId=session.id;
@@ -44,13 +51,13 @@ export function WebSession({code,csrf,onClose}:{code:string;csrf:string;onClose:
    void stop("POLL_FAILED");
   }
   const timer=setInterval(async()=>{
-   if(cancelled||stopped.current)return;
-   if(viewerActive.current&&performance.now()-lastSuccess>=20000){fail();return;}
+   if(cancelled)return;
+   if(!stopped.current&&viewerActive.current&&performance.now()-lastSuccess>=20000){fail();return;}
    if(pending)return;
    pending=true;
    try{
     const s=await api<RemoteSession>("/sessions/"+sessionId);
-    if(cancelled||stopped.current)return;
+    if(cancelled||(stopped.current&&!s.ended_at))return;
     lastSuccess=performance.now();setRetrying(false);setSession(s);
     if(s.ended_at||["STOPPING","UNVERIFIED"].includes(s.status)||["FAILED","EXPIRED","REVOKED","CONSENT_REJECTED","STOP_REQUESTED","ENGINE_STOPPING"].includes(s.phase||"")){
      recordSessionDiagnostic(sessionId,s.ended_at?"POLL_ENDED":"POLL_BLOCKED");
@@ -100,6 +107,7 @@ export function WebSession({code,csrf,onClose}:{code:string;csrf:string;onClose:
     session.engine_consent_at ? "Aceite recebido. Aguardando a imagem do computador…" : "Aguardando consentimento no computador acessado"}</p><small>Tentativa: {session.id}</small></>}
  {retrying&&bootstrap&&<p role="status">Conexão instável. Tentando confirmar o estado da sessão…</p>}
  {bootstrap&&createPortal(<div className="live-remote-workspace" data-waiting={!showScreen} inert={!showScreen} aria-hidden={!showScreen} role="dialog" aria-modal={showScreen} aria-label="Atendimento remoto">{retrying&&<p role="status">Conexão instável. Verificando o atendimento…</p>}<iframe title="Atendimento remoto" ref={frame} src={`/remote-viewer/index.html?attempt=${session?.id}`} sandbox="allow-scripts allow-same-origin" allow="fullscreen" onLoad={()=>frame.current?.contentWindow?.postMessage({uaiViewer:true,payload:{action:"start",...bootstrap}},location.origin)}/></div>,document.body)}
+ {session?.ended_at&&<div><p>Se o Windows pediu confirmação de administrador, aguarde a resposta no computador antes de solicitar outro acesso.</p><button onClick={onRequestAgain}>Solicitar novo acesso</button></div>}
  <div className="remote-session-actions"><button onClick={()=>void stop()} disabled={!!session?.ended_at||stopped.current}>{showScreen||session?.ended_at?"Encerrar acesso":"Cancelar solicitação"}</button><button onClick={()=>{void stop("USER_CLOSE");onClose();}}>Fechar atendimento</button>
  {session&&<button onClick={()=>void navigator.clipboard.writeText(sessionDiagnostic(id.current)).then(()=>setDiagnosticNotice("Diagnóstico copiado: somente UUID, horários e códigos de evento.")).catch(()=>setDiagnosticNotice("Não foi possível copiar o diagnóstico. Verifique a permissão de área de transferência do navegador."))}>Copiar diagnóstico</button>}
  </div>{diagnosticNotice&&<p role="status">{diagnosticNotice}</p>}</section>;

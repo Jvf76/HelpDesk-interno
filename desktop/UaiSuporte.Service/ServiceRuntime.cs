@@ -68,6 +68,7 @@ sealed class ServiceRuntime:IDisposable {
    identityChecked=true;bound=data.RootElement.GetProperty("bound").GetBoolean();string? code=data.RootElement.GetProperty("code").GetString();if(code!=identity.Code){identity=identity with{Code=code};DeviceStore.Save("identity.bin",identity);}
   }
   lock(motorLock){if(!offPending&&bound&&setup!=null&&lease.Live(lease.Pid,Environment.TickCount64)&&LocalChannel.PresenterCurrent(lease.Pid)&&!mesh.Running){
+   if(accepted.HasValue){StopMotor("ACTIVE_MOTOR_EXITED");return;}
    int session=LocalChannel.ActiveSession(),presenter=lease.Pid;
    bool Authorized()=>!offPending&&bound&&lease.Pid==presenter&&lease.Live(presenter,Environment.TickCount64)&&LocalChannel.PresenterCurrent(presenter)&&LocalChannel.ActiveSession()==session;
    try{mesh.StartInteractive(setup.MeshExe,setup.MeshSha256,session,Authorized);}

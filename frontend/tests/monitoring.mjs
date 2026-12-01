@@ -172,9 +172,11 @@ try{for(const role of ['ADMIN','LEITURA']){
  await card.getByRole('button',{name:'Copiar diagnóstico',exact:true}).click();
  const diagnostic=JSON.parse(await page.evaluate(()=>navigator.clipboard.readText()));
  assert(diagnostic.events.some(e=>e.code==='LAUNCH_OK'));assert(!JSON.stringify(diagnostic).includes('fixture-only'));checks+=2;
- await card.getByRole('button',{name:'Fechar atendimento'}).click();checks+=8;
+ await card.getByRole('button',{name:'Solicitar novo acesso'}).click();
+ await card.getByText('Aguardando consentimento no computador acessado',{exact:true}).waitFor();
+ assert.equal(await page.getByTitle('Atendimento remoto').count(),0);checks+=9;
  // A late bootstrap must not reopen a viewer after local requester stop.
- sessionPhase='CONSENTED';await page.getByRole('button',{name:'Conectar',exact:true}).click();
+ sessionPhase='CONSENTED';
  await page.waitForTimeout(2500);
  assert.equal(launches,2);assert(releaseLaunch);
  await card.getByRole('button',{name:'Cancelar solicitação',exact:true}).click();releaseLaunch();
