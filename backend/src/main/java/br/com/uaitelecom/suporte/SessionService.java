@@ -301,7 +301,12 @@ class SessionService {
         db.exec("UPDATE remote_session SET active_until=?,expires_at=? WHERE id=? AND active_until IS NULL",activeUntil,activeUntil,s.get("id"));
       }
 
-      if("ACTIVE".equals(state)&&(observation.startedAt()==null||observation.consentAt()==null)){close(s,"ENGINE_STATE_INVALID");return;}
+      boolean reportsConsent = Set.of("CONSENTED", "AWAITING_RENDER", "ACTIVE").contains(state);
+      if ((reportsConsent && observation.consentAt() == null)
+          || ("ACTIVE".equals(state) && observation.startedAt() == null)) {
+        close(s, "ENGINE_STATE_INVALID");
+        return;
+      }
       if(Set.of("VIEWING","CONTROLLING").contains(Objects.toString(s.get("phase")))&&!Set.of("ACTIVE","ENDED").contains(state)){close(s,"ENGINE_STATE_REGRESSION");return;}
       if ("UNKNOWN".equals(state)) {
         close(s, "ENGINE_STATE_LOST");

@@ -427,6 +427,22 @@ class CriticalFlowsTest {
   }
 
   @Test
+  void transportStateWithoutNativeConsentNeverBecomesAuthorized() {
+    for (String state : List.of("CONSENTED", "AWAITING_RENDER")) {
+      UUID id = request(adminAccount, "CONTROL");
+      service.decide(device, id, "accept");
+      service.launch(adminAccount.actor(), id);
+      when(engine.observe(anyString(), eq(true), eq(false)))
+          .thenReturn(new RemoteEngine.Observation(state, null, null, null));
+      service.sweep();
+      var session = service.get(adminAccount.actor(), id);
+      assertEquals("ENDED", session.get("status"));
+      assertEquals("ENGINE_STATE_INVALID", session.get("result"));
+      assertNull(session.get("engine_consent_at"));
+    }
+  }
+
+  @Test
   void nativeRejectionAndLocalStopReachPanel() {
     for (String reason : List.of("REJECTED", "LOCAL_STOP", "CONNECTION_LOST", "LEASE_LOST")) {
       var id = Db.id(service.request(adminAccount.actor(), device, "VIEW"), "id");
@@ -959,7 +975,7 @@ class CriticalFlowsTest {
     doReturn(new RemoteEngine.Share("test-share","test")).when(engine).create(anyString(),anyString(),anyBoolean(), anyLong());
     for(String observation:List.of("READY","AWAITING_CONSENT","CONSENTED","AWAITING_RENDER")) {
       UUID next=request(adminAccount,"CONTROL");service.decide(device,next,"accept");service.launch(adminAccount.actor(),next);
-      when(engine.observe(anyString(),eq(true),eq(false))).thenReturn(new RemoteEngine.Observation(observation,null,null,observation.equals("CONSENTED")?1L:null));service.sweep();
+      when(engine.observe(anyString(),eq(true),eq(false))).thenReturn(new RemoteEngine.Observation(observation,null,null,Set.of("CONSENTED","AWAITING_RENDER").contains(observation)?1L:null));service.sweep();
       db.exec("UPDATE remote_session SET phase_deadline=? WHERE id=?",OffsetDateTime.now().minusSeconds(1),next);service.sweep();
       assertEquals("FAILED",service.get(adminAccount.actor(),next).get("phase"));
       assertThrows(Exception.class,()->service.launch(adminAccount.actor(),next));
