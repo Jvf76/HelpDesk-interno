@@ -4,3 +4,7 @@
 #screen { justify-content: flex-start; }
 #Desk { margin-inline: auto; max-height: 100%; }
 #screen[data-size="original"] #Desk { max-width: none; max-height: none; }
+
+#screen { padding: 0; }
+#screen:not([data-size="original"]) { align-items: center; overflow: hidden; }
+#screen:not([data-size="original"]) #Desk { width: var(--fit-width); height: auto; }

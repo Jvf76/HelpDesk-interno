@@ -13,6 +13,18 @@ function releaseKeyboard() {
 }
 window.addEventListener('blur', releaseKeyboard);
 document.getElementById('Desk').addEventListener('blur', releaseKeyboard);
+const surface = document.getElementById('screen');
+const canvas = document.getElementById('Desk');
+function fitCanvas() {
+ if (canvas.width <= 1 || canvas.height <= 1) {
+  surface.style.removeProperty('--fit-width');
+  return;
+ }
+ const width = Math.min(surface.clientWidth, surface.clientHeight * canvas.width / canvas.height);
+ surface.style.setProperty('--fit-width', Math.floor(width) + 'px');
+}
+new ResizeObserver(fitCanvas).observe(surface);
+new MutationObserver(fitCanvas).observe(canvas, {attributes:true, attributeFilter:['width','height']});
 document.getElementById('view-size').onchange = event => {
  document.getElementById('screen').dataset.size = event.target.value;
 };
@@ -30,7 +42,6 @@ window.chrome.webview.addEventListener('message',({data})=>{
  desktop.attemptWebRTC=false;desktop.debugmode=0;desktop.m.debugmode=0;desktop.options={};
  desktop.m.UseExtendedKeyFlag=true;desktop.m.stopInput=true;desktop.m.CompressionLevel=50;desktop.m.ScalingLevel=1024;
  quality=UaiQuality.create({apply:p=>{if(desktop?.State===3)desktop.m.SendCompressionLevel(1,p.jpeg,p.scale,p.interval);}});
- quality.select(document.getElementById('quality').value);
  desktop.m.CompressionLevel=quality.profile.jpeg;desktop.m.ScalingLevel=quality.profile.scale;desktop.m.FrameRateTimer=quality.profile.interval;
  desktop.latency.callback=ms=>{if(desktop)quality.sample(ms,desktop.socket?.bufferedAmount||0,desktop.m.tilesReceived-desktop.m.TilesDrawn);};
  const activeDesktop=desktop;
@@ -117,5 +128,3 @@ window.chrome.webview.addEventListener('message',({data})=>{
  expiry=setTimeout(()=>stop(),Math.max(0,data.expiresAt-Date.now()));
  watch=setInterval(()=>{monitorControls.update();document.getElementById('metrics').textContent=quality.status();},1000);
 });
-
-document.getElementById('quality').onchange=e=>quality?.select(e.target.value);

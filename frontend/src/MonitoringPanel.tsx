@@ -24,6 +24,9 @@ export function MonitoringPanel({user,onLogout}:{user:User;onLogout:()=>void}){
  const [list,setList]=useState<Row>({items:[],total:0}),[summary,setSummary]=useState<Row|null>(null),[detail,setDetail]=useState<Row|null>(null),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[section,setSection]=useState("home"),[settings,setSettings]=useState<Row|null>(null),[users,setUsers]=useState<User[]|null>(null),[userRetry,setUserRetry]=useState(0),[userError,setUserError]=useState(false),[message,setMessage]=useState("");
  const [archiveRevision,setArchiveRevision]=useState(0);
+ const [publicCode,setPublicCode]=useState("");
+ const [requestedCode,setRequestedCode]=useState("");
+ const normalizedCode=publicCode.replace(/\s/g,"").toUpperCase();
  const [connect,setConnect]=useState(false);
  const [showFilters,setShowFilters]=useState(false),[showActivation,setShowActivation]=useState(false);
  const [theme,setTheme]=useState<"light"|"dark">(()=>{try{return localStorage.getItem("uai-panel-theme")==="dark"?"dark":"light";}catch{return "light";}});
@@ -54,7 +57,7 @@ export function MonitoringPanel({user,onLogout}:{user:User;onLogout:()=>void}){
    setArchiveRevision(n=>n+1);setMessage("Computador removido. O histórico está em Histórico de alterações.");await load();
   });
  }
- function navigate(target:string){setSection(target);setSelected("");setConnect(false);setShowActivation(false);setActivationDevice(null);setAction(null);setMessage("");}
+ function navigate(target:string){setRequestedCode("");setPublicCode("");setSection(target);setSelected("");setConnect(false);setShowActivation(false);setActivationDevice(null);setAction(null);setMessage("");}
  const field=(setter:(v:string)=>void)=>(e:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>{setter(e.target.value);setPage(0);};
  return <div className="monitor uai-shell uai-panel-design" data-theme={theme}>
  <a className="panel-skip" href="#panel-content">Ir para o conteúdo</a>
@@ -70,9 +73,19 @@ export function MonitoringPanel({user,onLogout}:{user:User;onLogout:()=>void}){
  {section==="printers"&&!selected&&<PrinterPanel admin={admin}/>}
  {section==="monitoring"&&!selected&&<div className="panel-monitoring"><div className="mon-page-title"><div><h1>Monitoramento</h1><p>Disponibilidade e consumo ao longo do tempo.</p></div><span className="mon-update">Coletas atualizadas a cada 30 s</span></div><FleetOverview/></div>}
  {section==="history"&&!selected&&<AccessHistory onOpen={id=>{setSelected(id);setDetail(null);}}/>}
- {section==="computers"&&!selected&&<>
+ {section==="computers"&&requestedCode&&<WebSession key={requestedCode} code={requestedCode} csrf={user.csrf} onClose={()=>setRequestedCode("")}/>}
+ {section==="computers"&&!selected&&!requestedCode&&<>
  <div className="mon-page-title"><div><h1>Computadores</h1><p>Seus computadores, em um só lugar.</p></div><span className="mon-update">Atualização automática · 15 s</span></div>
  <section className="mon-inventory"><div className="mon-list-title"><div><h2>Computadores da Uai</h2><p>Consulte o estado e acesse os detalhes de cada computador.</p></div>{admin&&section==="computers"&&<button className="mon-primary" onClick={()=>{setActivationDevice(null);setShowActivation(!showActivation);}} aria-expanded={showActivation}><Plus size={17}/>Ativar computador</button>}</div>
+ {["ADMIN","TECNICO","OPERADOR"].includes(user.role)&&<form className="mon-connect-code" onSubmit={event=>{
+   event.preventDefault();
+   if(/^[A-Z0-9]{12}$/.test(normalizedCode))setRequestedCode(normalizedCode);
+ }}>
+   <label htmlFor="connect-code">Conectar pelo código do aplicativo</label>
+   <input id="connect-code" value={publicCode} onChange={e=>setPublicCode(e.target.value)} maxLength={24}
+     autoComplete="off" spellCheck={false} placeholder="XXXX XXXX XXXX" />
+   <button type="submit" disabled={!/^[A-Z0-9]{12}$/.test(normalizedCode)}>Solicitar acesso</button>
+ </form>}
  <ComputerHistory revision={archiveRevision}/>
  {showActivation&&admin&&section==="computers"&&<ActivationAdmin key={activationDevice?.id||"new"} devices={activationDevice?[activationDevice as Device]:list.items as Device[]} initialRecovery={activationDevice?.id}/>}
  <div className="mon-toolbar"><label className="mon-search"><Search size={18}/><input aria-label="Pesquisar código, computador ou colaborador" placeholder="Buscar computador, código ou colaborador..." value={q} onChange={field(setQ)}/></label><label className="mon-state-filter"><span className="sr-only">Estado</span><select value={state} onChange={field(setState)}><option value="">Todos os estados</option>{Object.entries(states).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label><button onClick={()=>setShowFilters(!showFilters)} aria-expanded={showFilters}><SlidersHorizontal size={16}/>Filtros</button></div>

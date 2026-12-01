@@ -135,11 +135,9 @@ try {
       window.socket.onmessage({data:JSON.stringify({ctrlChannel:102938,type:'rtt',time:Date.now()-50})});
       for (let i=0;i<2;i++) window.socket.onmessage({data:JSON.stringify({ctrlChannel:102938,type:'rtt',time:Date.now()-400})});
     });
-    await page.waitForFunction(() => document.getElementById('metrics').textContent.includes('Economia'));
-    await page.selectOption('#quality', 'fluid');
-    assert(await page.evaluate(()=>window.sent.some(x=>Array.isArray(x)&&x[1]===5&&x[5]===45&&x[6]===3&&x[7]===0&&x[8]===0&&x[9]===33)), 'fluid capture interval missing');
-    await page.selectOption('#quality', 'clarity');
-    assert(await page.evaluate(() => window.sent.some(x => Array.isArray(x) && x[1]===5 && x[5]===75)), 'quality command missing');
+    await page.waitForFunction(() => document.getElementById('metrics').textContent.includes('Equilibrada'));
+    assert.equal(await page.locator('#quality').count(),0);
+    assert(await page.evaluate(() => window.sent.some(x => Array.isArray(x) && x[1]===5 && x[5]===72 && x[9]===33)), 'automatic compression change missing');
     const before = await page.evaluate(() => window.sent.length);
     await page.evaluate(() => document.addEventListener('contextmenu', event => {
       window.localMenuSuppressed = event.defaultPrevented;
@@ -161,6 +159,13 @@ try {
     const beforeToolbar = await keysSent();
     await page.keyboard.press('ArrowDown');
     assert.equal(await keysSent(), beforeToolbar, 'local toolbar must not forward keys');
+    await page.evaluate(() => { const c = document.querySelector('canvas'); c.width = 160; c.height = 90; });
+    await page.selectOption('#view-size', 'fit');
+    await page.waitForFunction(() => {
+      const c = document.querySelector('canvas'), area = document.querySelector('#screen');
+      const fitWidth = Math.min(area.clientWidth, area.clientHeight * 16 / 9);
+      return Math.abs(c.clientWidth - fitWidth) <= 1 && Math.abs(c.clientHeight - fitWidth * 9 / 16) <= 1;
+    });
     await page.evaluate(() => { const c = document.querySelector('canvas'); c.width = 2000; c.height = 1400; });
     await page.selectOption('#view-size', 'fit');
     assert(await page.evaluate(() => {

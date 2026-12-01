@@ -5,11 +5,12 @@ try{for(const role of ['ADMIN','LEITURA']){
  const page=await browser.newPage({viewport:{width:1200,height:832}});const calls=[];const browserErrors=[];page.on('pageerror',e=>browserErrors.push(e.message));const directory=[];let responsible='Pessoa TESTE';let sessionPhase='PENDING',launches=0,releaseLaunch;
  const device={id:'11111111-1111-4111-8111-111111111111',public_code:'TEST00000001',name:'WINDOWS-TESTE',friendly_name:'Computador TESTE',responsible,city:'Cidade TESTE',department:'LAB',os:'Windows TESTE',online:true,revoked:false,state:'ONLINE',alerts:[],last_seen:new Date().toISOString(),cpu_pct:30,memory_pct:40,disk_free_pct:50,app_version:'teste',agent_version:'teste'};
  await page.route('**/*',async route=>{const url=new URL(route.request().url());assert.equal(url.origin,'https://support.test');
-  if(url.pathname==='/remote-viewer/index.html'){await route.fulfill({contentType:'text/html',body:'<html><body>Controlador simulado</body></html>'});return;}
+  if(url.pathname==='/remote-viewer/index.html'){await route.fulfill({contentType:'text/html',body:'<html><body><button id="stop">Encerrar sessão</button><script>document.querySelector("button").onclick=()=>parent.postMessage({uaiViewer:true,kind:"stop"},location.origin)</script></body></html>'});return;}
   if(!url.pathname.startsWith('/api/')){const f=path.join(path.resolve('dist'),url.pathname==='/'?'index.html':url.pathname);await route.fulfill({body:await fs.readFile(f),contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.png')?'image/png':'text/html'});return;}
   calls.push(url.pathname+url.search);let body={};const method=route.request().method();
   if(url.pathname==='/api/auth/me')body={id:'me',name:'Usuário TESTE',role,csrf:'test-csrf'};
-  else if(url.pathname==='/api/printers')body={printers:[{id:'lex',label:'Lexmark laboratório'},{id:'ric',label:'Ricoh laboratório'}],collectors:[],jobs:[]};
+  else if(url.pathname==='/api/printers')body={printers:[{id:'lex',label:'Lexmark laboratório',serial:'LEX-TEST',supported:true},{id:'ric',label:'Ricoh laboratório'}],collectors:[],jobs:[]};
+  else if(url.pathname==='/api/printers/ric'&&method==='PUT'){assert.deepEqual(route.request().postDataJSON(),{label:'Ricoh revisada',serial:'R-TEST',ip:'192.168.3.6',profile:'INVENTORY'});}
   else if(url.pathname==='/api/equipment-history/computers/events')body=[{id:device.id,name:device.friendly_name,code:device.public_code,action:'responsible',actor_login:'ti.teste',before_value:'Ana',after_value:'Bruna',changed_at:'2026-01-20T14:00:00Z'}];
   else if(url.pathname==='/api/equipment-history/computers/'+device.id+'/events')body=[{action:'DEVICE_CREATED',before_value:null,after_value:null,changed_at:'2026-01-20T14:00:00Z'}];
   else if(url.pathname==='/api/equipment-history/printers/lex/events')body=[{action:'label',before_value:'Anterior',after_value:'Lexmark laboratório',changed_at:'2026-01-20T14:00:00Z'}];
@@ -103,6 +104,19 @@ try{for(const role of ['ADMIN','LEITURA']){
  assert(await auditButton.evaluate(button=>document.activeElement===button));checks++;
  if(role==='ADMIN'){
   await page.getByRole('button',{name:'Impressoras',exact:true}).click();
+  const printerRow=name=>page.getByRole('row').filter({hasText:name});
+  await printerRow('Lexmark laboratório').getByRole('button',{name:'Editar',exact:true}).click();
+  const lexEditor=page.getByRole('dialog',{name:'Editar impressora · Lexmark laboratório'});
+  assert.equal(await lexEditor.getByLabel('Número de série').inputValue(),'LEX-TEST');
+  assert(!await lexEditor.getByLabel('Número de série').isEditable());
+  await page.keyboard.press('Escape');await lexEditor.waitFor({state:'detached'});
+  await printerRow('Ricoh laboratório').getByRole('button',{name:'Editar',exact:true}).click();
+  const ricEditor=page.getByRole('dialog',{name:'Editar impressora · Ricoh laboratório'});
+  await ricEditor.getByLabel('Nome da impressora').fill('Ricoh revisada');
+  await ricEditor.getByLabel('IP da impressora').fill('192.168.3.6');
+  await ricEditor.getByLabel('Número de série').fill('R-TEST');
+  await ricEditor.getByRole('button',{name:'Salvar cadastro'}).click();
+  await ricEditor.waitFor({state:'detached'});assert(calls.includes('/api/printers/ric'));checks+=3;
   for(const [name,event] of [['Lexmark laboratório','Nome da impressora'],['Ricoh laboratório','Nenhum evento de cadastro disponível.']]){
    await page.getByRole('button',{name:'Auditoria de '+name}).click();
    const modal=page.getByRole('dialog',{name:'Auditoria de '+name});
@@ -150,11 +164,11 @@ try{for(const role of ['ADMIN','LEITURA']){
  sessionPhase='ACTIVE';await page.waitForTimeout(2200);assert.equal(launches,1);
  assert.equal(await page.getByTitle('Atendimento remoto').count(),1);
  assert.equal(calls.filter(x=>x==='/api/sessions/e27d74a7-cf0d-4c8f-b42a-dc13779242c4/stop').length,0);
+ await page.frameLocator('iframe[title="Atendimento remoto"]').getByRole('button',{name:'Encerrar sessão'}).click();
+ await page.getByTitle('Atendimento remoto').waitFor({state:'detached'});
  await card.getByRole('button',{name:'Copiar diagnóstico',exact:true}).click();
  const diagnostic=JSON.parse(await page.evaluate(()=>navigator.clipboard.readText()));
  assert(diagnostic.events.some(e=>e.code==='LAUNCH_OK'));assert(!JSON.stringify(diagnostic).includes('fixture-only'));checks+=2;
- await card.getByRole('button',{name:'Encerrar acesso',exact:true}).click();
- await page.getByTitle('Atendimento remoto').waitFor({state:'detached'});
  await card.getByRole('button',{name:'Fechar atendimento'}).click();checks+=8;
  // A late bootstrap must not reopen a viewer after local requester stop.
  sessionPhase='CONSENTED';await page.getByRole('button',{name:'Conectar',exact:true}).click();
@@ -204,6 +218,15 @@ try{for(const role of ['ADMIN','LEITURA']){
   assert.equal(await page.getByLabel('Token de ativação — copie e entregue com segurança').inputValue(),'TEST-FIXTURE-NOT-A-REAL-TOKEN');checks+=2;
   device.revoked=false;device.online=true;device.state='ONLINE';
  }
+ await page.getByRole('button',{name:'Computadores',exact:true}).click();
+ const codeEntry=page.getByLabel('Conectar pelo código do aplicativo',{exact:true});
+ if(role==='ADMIN'){
+   const requestsBefore=calls.filter(path=>path==='/api/connections').length;
+   await codeEntry.fill('test 0000 0001');
+   await page.getByRole('button',{name:'Solicitar acesso',exact:true}).click();
+   await page.locator('.remote-session').getByRole('button',{name:'Copiar diagnóstico'}).waitFor();
+   assert.equal(calls.filter(path=>path==='/api/connections').length,requestsBefore+1);
+ }else{assert.equal(await codeEntry.count(),0);}
  assert.equal(browserErrors.length,0);checks++;
  await page.close();
 }console.log(`${checks} monitoring UI checks passed with simulated API; no Windows collection validated.`);}finally{await browser.close();}
